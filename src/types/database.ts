@@ -524,6 +524,9 @@ export interface Database {
           description: string;
           expires_at: string;
           active: boolean;
+          /** Secret coupon — kept off the public list, redeemable only by exact
+           *  code via resolve_coupon_code() (migration 0130). */
+          hidden: boolean;
           created_by: string | null;
           created_at: string;
           updated_at: string;
@@ -1154,6 +1157,11 @@ export interface Database {
       coupon_private_all: {
         Args: Record<string, never>;
         Returns: { id: string; created_by: string | null; usage_limit: number | null; used_count: number }[];
+      };
+      /** Resolve one secret (hidden) coupon by its exact code (migration 0130). */
+      resolve_coupon_code: {
+        Args: { p_code: string };
+        Returns: unknown;
       };
       /** Post/edit/clear the boutique's public reply to a review (migration 0045). */
       reply_to_review: {
