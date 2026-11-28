@@ -8,12 +8,10 @@ import { fetchOrdersForBoutique, fetchCustomersForBoutique } from '@/data/orders
 import { fetchProductsByBoutique } from '@/data/products';
 import { SkeletonTiles } from '@/components/ui/Skeleton';
 import { LoadError } from '@/components/seller/LoadError';
+import { DonutChart } from '@/components/charts/DonutChart';
+import { channelSplit, statusSplit, paymentSplit, categorySplit } from '@/lib/orderBreakdowns';
 
-// Category swatches. These are chart series, not UI chrome — they need to stay
-// distinguishable from each other rather than track the theme, so they are the
-// one place in this file that names a colour directly.
-const CAT_COLORS = ['var(--ag-crimson)', 'var(--ag-gold-text)', 'var(--ag-purple-text)', 'var(--ag-good)', 'var(--ag-info-text)', 'var(--ag-star)'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS =['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const compactInr = (n: number) =>
   n >= 100000 ? '₹' + (n / 100000).toFixed(1) + 'L' : n >= 1000 ? '₹' + (n / 1000).toFixed(1) + 'k' : fmt(n);
 
@@ -49,6 +47,20 @@ function buildBuckets(range: Range, earliest: number): Bucket[] {
     out.push({ label: MONTHS[d.getMonth()], start: d.getTime(), end });
   }
   return out;
+}
+
+/** A titled card wrapping one interactive donut. */
+function DonutCard({ title, sub, segments, format, centerLabel }: {
+  title: string; sub: string; segments: import('@/components/charts/DonutChart').DonutSegment[];
+  format: (n: number) => string; centerLabel: string;
+}) {
+  return (
+    <div style={css('background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:22px;padding:22px;box-shadow:0 18px 40px -30px rgba(107,20,54,.55);')}>
+      <div style={css("font-weight:700;font-size:20px;")}>{title}</div>
+      <div style={css('font-size:12px;color:var(--ag-muted);margin-top:2px;margin-bottom:18px;')}>{sub}</div>
+      <DonutChart segments={segments} formatValue={format} centerLabel={centerLabel} />
+    </div>
+  );
 }
 
 export function Analytics() {
@@ -124,13 +136,12 @@ export function Analytics() {
   // Top categories by revenue. Order line items only carry a title, so map each
   // back to its product's category; unknown titles fall to "Other".
   const titleToCat = new Map(products.map((p) => [p.title, p.category]));
-  const catRevenue = new Map<string, number>();
-  inRange.forEach((o) => (o.items ?? []).forEach((it) => {
-    const cat = titleToCat.get(it.title) ?? 'Other';
-    catRevenue.set(cat, (catRevenue.get(cat) ?? 0) + Number(it.price) * it.qty);
-  }));
-  const topCats = [...catRevenue.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const catMax = topCats[0]?.[1] || 1;
+
+  // The four composition breakdowns behind the donut charts (shared with admin).
+  const channelSeg = channelSplit(inRange);
+  const categorySeg = categorySplit(inRange, titleToCat);
+  const statusSeg = statusSplit(inRange);
+  const paymentSeg = paymentSplit(inRange);
 
   // Most viewed pieces — lifetime, straight off the engagement counters.
   const mostViewed = [...products].sort((a, b) => (b.views_count ?? 0) - (a.views_count ?? 0)).slice(0, 5).filter((p) => (p.views_count ?? 0) > 0);
@@ -228,29 +239,17 @@ export function Analytics() {
           </div>
         </div>
 
-        {/* Top categories + most viewed */}
+        {/* Sales breakdown — interactive donuts. Online vs offline is split out
+            explicitly here. */}
         <div className="agx-an-grid" style={css('display:grid;gap:18px;margin-top:18px;align-items:start;')}>
-          <div style={css('background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:22px;padding:22px;box-shadow:0 18px 40px -30px rgba(107,20,54,.55);')}>
-            <div style={css("font-weight:700;font-size:20px;")}>Top categories</div>
-            <div style={css('font-size:12px;color:var(--ag-muted);margin-top:2px;')}>By revenue · {range}</div>
-            <div style={css('display:flex;flex-direction:column;gap:14px;margin-top:18px;')}>
-              {topCats.length === 0 && <div style={css('color:var(--ag-muted);font-size:13px;')}>No sales in this period.</div>}
-              {topCats.map(([name, rev], i) => (
-                <div key={name}>
-                  <div style={css('display:flex;align-items:center;justify-content:space-between;gap:10px;')}>
-                    <span style={css('display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;')}>
-                      <span style={css(`width:11px;height:11px;border-radius:4px;background:${CAT_COLORS[i % CAT_COLORS.length]};`)} />{name}
-                    </span>
-                    <span style={css('font-weight:800;font-size:12.5px;color:var(--ag-crimson);')}>{compactInr(rev)}</span>
-                  </div>
-                  <div style={css('height:8px;border-radius:5px;background:var(--ag-surface-2);overflow:hidden;margin-top:7px;')}>
-                    <span style={css(`display:block;height:100%;width:${Math.round((rev / catMax) * 100)}%;background:${CAT_COLORS[i % CAT_COLORS.length]};border-radius:5px;`)} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <DonutCard title="Online vs Offline" sub={`Revenue · ${range}`} segments={channelSeg} format={compactInr} centerLabel="Revenue" />
+          <DonutCard title="Top categories" sub={`Revenue · ${range}`} segments={categorySeg} format={compactInr} centerLabel="Revenue" />
+          <DonutCard title="Order status" sub={`Orders · ${range}`} segments={statusSeg} format={String} centerLabel="Orders" />
+          <DonutCard title="Payment method" sub={`Revenue · ${range}`} segments={paymentSeg} format={compactInr} centerLabel="Revenue" />
+        </div>
 
+        {/* Most viewed */}
+        <div className="agx-an-grid" style={css('display:grid;gap:18px;margin-top:18px;align-items:start;')}>
           <div style={css('background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:22px;padding:22px;box-shadow:0 18px 40px -30px rgba(107,20,54,.55);')}>
             <div style={css("font-weight:700;font-size:20px;")}>Most viewed products</div>
             <div style={css('font-size:12px;color:var(--ag-muted);margin-top:2px;')}>All-time views</div>

@@ -22,6 +22,8 @@ import { Avatar, Card, ConfirmDialog, EmptyState, Field, GhostButton, Icon, Icon
 import { adminPath } from '@/lib/adminPath';
 import { BoutiqueReviewPanel } from '@/components/admin/BoutiqueReviewPanel';
 import { AdminChats } from '@/components/admin/AdminChats';
+import { DonutChart } from '@/components/charts/DonutChart';
+import { channelSplit, statusSplit, paymentSplit, categorySplit } from '@/lib/orderBreakdowns';
 
 /**
  * The whole shop in one place — its history, its numbers and the controls to
@@ -42,7 +44,7 @@ const STATUS_CHIP: Record<BoutiqueStatus, { bg: string; fg: string }> = {
   rejected: { bg: 'var(--ag-bad-bg)', fg: 'var(--ag-bad-text)' },
 };
 
-type TabKey = 'overview' | 'products' | 'orders' | 'offline' | 'customers' | 'payouts' | 'reviews' | 'messages' | 'delivery' | 'activity' | 'application';
+type TabKey = 'overview' | 'analytics' | 'products' | 'orders' | 'offline' | 'customers' | 'payouts' | 'reviews' | 'messages' | 'delivery' | 'activity' | 'application';
 
 const fmtDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -68,6 +70,7 @@ export function BoutiqueDetail() {
     { key: 'overview' as const, label: 'Overview' },
     { key: 'products' as const, label: 'Products' },
     ...(canMoney ? [
+      { key: 'analytics' as const, label: 'Analytics' },
       { key: 'orders' as const, label: 'Orders' },
       { key: 'offline' as const, label: 'Offline sales' },
       { key: 'customers' as const, label: 'Customers' },
@@ -213,6 +216,8 @@ export function BoutiqueDetail() {
       )}
 
       {tab === 'products' && <ProductsTab boutiqueId={boutique.id} />}
+
+      {tab === 'analytics' && canMoney && <AnalyticsTab boutiqueId={boutique.id} />}
 
       {tab === 'orders' && canMoney && <OrdersTab boutiqueId={boutique.id} />}
 
@@ -434,6 +439,44 @@ function PayoutsTab({ boutiqueId }: { boutiqueId: string }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Per-shop analytics — the same interactive donut breakdowns the seller sees:
+ *  online vs offline, category, order status, payment method. Admin only. */
+function AnalyticsTab({ boutiqueId }: { boutiqueId: string }) {
+  const { data: orders, loading } = useAsync(() => fetchOrdersForBoutique(boutiqueId), [boutiqueId]);
+  const { data: prods } = useAsync(
+    () => fetchProductsAdmin({ page: 0, pageSize: 500, status: 'all', boutiqueId }),
+    [boutiqueId],
+  );
+  const list = orders ?? [];
+  const titleToCat = new Map((prods?.rows ?? []).map((p) => [p.title, p.category]));
+
+  if (loading && list.length === 0) return <div style={css(`padding:18px;color:${T.muted};font-size:13.5px;`)}>Loading analytics…</div>;
+  if (list.length === 0) return <Card><EmptyState icon="pie_chart" title="No sales yet" sub="Charts appear once this shop has orders." /></Card>;
+
+  const cards: { title: string; sub: string; segments: ReturnType<typeof channelSplit>; money: boolean }[] = [
+    { title: 'Online vs Offline', sub: 'By revenue', segments: channelSplit(list), money: true },
+    { title: 'Top categories', sub: 'By revenue', segments: categorySplit(list, titleToCat), money: true },
+    { title: 'Order status', sub: 'By order count', segments: statusSplit(list), money: false },
+    { title: 'Payment method', sub: 'By revenue', segments: paymentSplit(list), money: true },
+  ];
+
+  return (
+    <div className="agx-adm-g2">
+      {cards.map((c) => (
+        <Card key={c.title}>
+          <div style={css('font-weight:800;font-size:15px;')}>{c.title}</div>
+          <div style={css(`font-size:12px;color:${T.muted};margin-top:2px;margin-bottom:16px;`)}>{c.sub}</div>
+          <DonutChart
+            segments={c.segments}
+            formatValue={c.money ? fmtInr : (n) => String(n)}
+            centerLabel={c.money ? 'Revenue' : 'Orders'}
+          />
+        </Card>
+      ))}
     </div>
   );
 }
