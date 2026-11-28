@@ -147,7 +147,7 @@ function spellings(
 export function feedQueryFor(f: FeedFilters, products: Product[] = []): FeedQuery {
   return {
     categories: f.categories.length ? spellings(products, (p) => p.cat, f.categories) : undefined,
-    occasions: f.occasions.length ? spellings(products, (p) => p.occasion, f.occasions) : undefined,
+    occasions: f.occasions.length ? spellings(products, (p) => p.occasions, f.occasions) : undefined,
     fabrics: f.fabrics.length ? spellings(products, (p) => p.fabric, f.fabrics) : undefined,
     colors: f.colors.length ? spellings(products, (p) => p.color, f.colors) : undefined,
     sizes: f.sizes.length ? spellings(products, (p) => p.sizes ?? [], f.sizes) : undefined,
@@ -186,7 +186,8 @@ export function matchesFeedFilters(p: Product, b: Boutique | undefined, f: FeedF
   // `hasTerm`, not `includes` — the chip carries the admin's spelling and the
   // product carries the seller's. See @/lib/vocabulary.
   if (f.categories.length && !hasTerm(f.categories, p.cat)) return false;
-  if (f.occasions.length && !hasTerm(f.occasions, p.occasion)) return false;
+  // A product carries several occasions (0131) — match if ANY of them is chosen.
+  if (f.occasions.length && !(p.occasions ?? []).some((o) => hasTerm(f.occasions, o))) return false;
   if (f.fabrics.length && !hasTerm(f.fabrics, p.fabric)) return false;
   if (f.colors.length && !hasTerm(f.colors, p.color)) return false;
   if (f.sizes.length && !(p.sizes ?? []).some((s) => hasTerm(f.sizes, s))) return false;

@@ -85,10 +85,17 @@ type Vocab = { rows: (kind: 'category' | 'occasion' | 'fabric' | 'color' | 'size
  * Only budget opts out.
  */
 function termSpec(
-  field: (p: Product) => string,
+  // A product may store ONE value (category, fabric, colour) or SEVERAL
+  // (occasions, 0131) for its field. Normalised to a list below, so the occasion
+  // landing page matches a piece that lists the term among others.
+  field: (p: Product) => string | string[],
   vocabKind: 'category' | 'occasion' | 'fabric' | 'color',
   rest: Omit<LandingSpec, 'resolve' | 'match' | 'siblings'>,
 ): LandingSpec {
+  const vals = (p: Product): string[] => {
+    const v = field(p);
+    return (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
+  };
   return {
     ...rest,
     /**
@@ -103,14 +110,14 @@ function termSpec(
       // A term the vocabulary hasn't loaded yet (or a legacy value only the
       // catalogue knows about) still resolves, so the page never 404s a URL that
       // has products behind it.
-      return products.map(field).find((v) => v && slugify(v) === wanted) ?? null;
+      return products.flatMap(vals).find((v) => v && slugify(v) === wanted) ?? null;
     },
-    match: (p, term) => sameTerm(field(p), term),
+    match: (p, term) => vals(p).some((v) => sameTerm(v, term)),
     siblings: (products, term) => {
       const counts = new Map<string, number>();
       for (const p of products) {
-        const v = field(p);
-        if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+        // De-dupe within a product so its own repeated value counts once.
+        for (const v of new Set(vals(p))) counts.set(v, (counts.get(v) ?? 0) + 1);
       }
       return Array.from(counts.entries())
         .filter(([name]) => !sameTerm(name, term))
@@ -133,7 +140,7 @@ const SPECS: Record<LandingKind, LandingSpec> = {
     noun: (t) => t.toLowerCase(),
     siblingsLabel: 'categories',
   }),
-  occasion: termSpec((p) => p.occasion, 'occasion', {
+  occasion: termSpec((p) => p.occasions, 'occasion', {
     label: 'Occasion',
     hub: { name: 'Occasions', path: '/collections' },
     route: routes.occasion,

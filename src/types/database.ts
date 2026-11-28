@@ -269,7 +269,11 @@ export interface Database {
           stock: number;
           fabric: string | null;
           color: string | null;
+          /** Primary occasion — kept equal to occasions[0] by trigger (0131). */
           occasion: string | null;
+          /** Every occasion this piece suits (migration 0131); source of truth
+           *  for buyer discovery. The trigger keeps it and `occasion` in step. */
+          occasions: string[];
           image_url: string | null;
           tone: number;
           featured: boolean;

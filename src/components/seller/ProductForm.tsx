@@ -9,6 +9,7 @@ import { ImageSlot } from '@/components/ui/ImageSlot';
 import { sortSizes } from '@/lib/sizes';
 import { dominantColorsHex, nearestColorName } from '@/lib/imageColor';
 import { TaxonomySelect } from '@/components/seller/TaxonomySelect';
+import { TaxonomyMultiSelect } from '@/components/seller/TaxonomyMultiSelect';
 import { CROP, useImageCropper } from '@/components/ui/ImageCropper';
 import {
   DEFAULT_COLOR_DISCLAIMER, MAX_PRODUCT_BADGES, MIN_PRODUCT_BADGES, PRODUCT_BADGES,
@@ -18,7 +19,9 @@ export type ProductFormValues = {
   title: string;
   category: string;
   color: string;
-  occasion: string;
+  /** Every occasion this piece suits (migration 0131) — at least one required.
+   *  The primary (what the single `occasion` column stores) is `occasions[0]`. */
+  occasions: string[];
   fabric: string;
   price: string;
   stock: string;
@@ -49,7 +52,7 @@ export type ProductFormValues = {
 };
 
 export const EMPTY_PRODUCT_FORM: ProductFormValues = {
-  title: '', category: '', color: '', occasion: '', fabric: '', price: '', stock: '',
+  title: '', category: '', color: '', occasions: [], fabric: '', price: '', stock: '',
   description: '', mrp: '', weightGrams: '', sizes: [], sizeStock: {}, variantGroupId: '',
   washCare: '', imageUrl: '', images: [],
   badges: [], feedingFriendly: false, feedingNote: '', shippingInfo: '', colorDisclaimer: '', specs: [],
@@ -102,7 +105,7 @@ export function validateProductForm(
   else if (!isApprovedColor(form.color)) {
     next.color = 'Pick a colour from the list so buyers can filter by it';
   }
-  if (!form.occasion.trim()) next.occasion = 'Required';
+  if (form.occasions.length === 0) next.occasions = 'Pick at least one occasion';
   // `Number('4,899')` and `Number('abc')` are NaN, and `NaN <= 0` is false — so
   // without the finite check a price typed with a comma or stray character slips
   // through here and is saved as ₹0 (a free product). The weight check below
@@ -169,12 +172,13 @@ const hintStyle = 'display:block;margin-top:4px;font-size:12px;font-weight:600;c
 const MAX_SPEC_ROWS = 10;
 
 const PICKERS = [
-  // All four are type-to-search comboboxes: the vocabularies are long and
-  // managed, so filtering beats scrolling. Colour also shows swatches; the other
-  // three carry the "request a new one" action inside the search popover.
+  // Single-value type-to-search comboboxes: the vocabularies are long and
+  // managed, so filtering beats scrolling. Colour also shows swatches; the
+  // others carry the "request a new one" action inside the search popover.
+  // Occasion is NOT here — it is multi-select (migration 0131) and rendered on
+  // its own between Colour and Fabric below.
   { key: 'category', kind: 'category', label: 'Category *', searchable: true },
   { key: 'color', kind: 'color', label: 'Colour *', requestable: false, searchable: true },
-  { key: 'occasion', kind: 'occasion', label: 'Occasion *', searchable: true },
   { key: 'fabric', kind: 'fabric', label: 'Fabric *', searchable: true },
 ] as const;
 
@@ -547,6 +551,22 @@ export function ProductForm({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {/* Occasion sits between Colour and Fabric, as it always did — but it
+              is multi-select now (migration 0131): a piece can suit several, and
+              buyers find it under each one it carries. */}
+          {p.key === 'color' && (
+            <div style={css('margin-top:14px;')}>
+              <TaxonomyMultiSelect
+                kind="occasion"
+                label="Occasion *"
+                hint="Pick every occasion this piece suits — buyers can then find it under each one."
+                values={form.occasions}
+                onChange={(next) => set('occasions', next)}
+                error={errors.occasions}
+                boutiqueId={boutiqueId}
+              />
             </div>
           )}
         </div>

@@ -75,13 +75,18 @@ const GENERIC_OCCASION_ICON = 'celebration';
  */
 const norm = termKey;
 
-function countBy(products: Product[], pick: (p: Product) => string | undefined | null): Map<string, number> {
+function countBy(
+  products: Product[],
+  pick: (p: Product) => string | string[] | undefined | null,
+): Map<string, number> {
   const m = new Map<string, number>();
   for (const p of products) {
-    const k = pick(p);
-    if (!k) continue;
-    const key = norm(k);
-    m.set(key, (m.get(key) ?? 0) + 1);
+    const v = pick(p);
+    if (!v) continue;
+    // A product can sit in several buckets at once (its occasions, 0131), so it
+    // counts toward each distinct one — de-duped so a repeated value counts once.
+    const keys = new Set((Array.isArray(v) ? v : [v]).filter(Boolean).map(norm));
+    for (const key of keys) m.set(key, (m.get(key) ?? 0) + 1);
   }
   return m;
 }
@@ -122,7 +127,7 @@ export function buildCollections(products: Product[], vocab: Vocabulary): Collec
     // Biggest edits first — the page should lead with what there is most of.
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
-  const occCounts = countBy(products, (p) => p.occasion);
+  const occCounts = countBy(products, (p) => p.occasions);
   const occasions: OccasionTile[] = vocab
     .rows('occasion')
     .map((term, i) => ({

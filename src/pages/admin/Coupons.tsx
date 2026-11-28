@@ -120,7 +120,14 @@ export function Coupons() {
       width: '1.4fr',
       render: (c) => (
         <div style={css('min-width:0;')}>
-          <div className="agx-code" style={css("font-weight:600;font-size:13.5px;color:var(--ag-crimson);letter-spacing:.03em;")}>{c.code}</div>
+          <div style={css('display:flex;align-items:center;gap:7px;min-width:0;')}>
+            <span className="agx-code" style={css("font-weight:600;font-size:13.5px;color:var(--ag-crimson);letter-spacing:.03em;")}>{c.code}</span>
+            {c.hidden && (
+              <span style={css('display:inline-flex;align-items:center;gap:3px;flex:none;font-size:10px;font-weight:800;border-radius:6px;padding:2px 6px;color:var(--ag-info-text);background:var(--ag-info-bg);')}>
+                <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:12px;")}>lock</span>Secret
+              </span>
+            )}
+          </div>
           <div style={css('font-size:12px;color:var(--ag-muted);font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;')}>{c.description || '—'}</div>
         </div>
       ),

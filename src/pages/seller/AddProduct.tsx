@@ -97,7 +97,11 @@ export function AddProduct() {
       variant_group_id: groupId,
       fabric: form.fabric.trim(),
       color: form.color.trim(),
-      occasion: form.occasion.trim(),
+      // Several occasions per product (migration 0131). The primary column is
+      // kept equal to occasions[0] by trigger; passing it too makes the inserted
+      // row read correctly before the next refetch.
+      occasions: form.occasions,
+      occasion: form.occasions[0] ?? '',
       tone: Math.floor(Math.random() * 8),
       description: form.description.trim(),
       mrp: form.mrp.trim() ? Number(form.mrp) : null,

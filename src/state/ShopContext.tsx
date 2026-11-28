@@ -127,7 +127,7 @@ type ShopValue = {
   setQuery: (q: string) => void;
 
   appliedCoupon: string | null;
-  applyCoupon: (code: string) => void;
+  applyCoupon: (code: string, resolved?: CouponRow) => void;
   removeCoupon: () => void;
   /** Active coupons (platform + all sellers') the buyer can browse / type. */
   coupons: CouponRow[];
@@ -231,6 +231,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  // Secret coupons (migration 0130) resolved by exact code: they are deliberately
+  // absent from `coupons` (the browsable list), so when one is applied we keep its
+  // row here so the client can price it and show the right total. Kept separate so
+  // a secret code never leaks into the public offers list the buyer browses.
+  const [resolvedExtras, setResolvedExtras] = useState<CouponRow[]>([]);
   const [payMethod, setPayMethod] = useState(PAY_METHODS[0].key);
   const [guest, setGuestState] = useState<Guest>(() => readGuest());
   // Empty until this session actually places an order — the confirmation screen
@@ -532,7 +537,19 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   // Validation and the confirmation message live on the coupon screen, which
   // knows the bag's subtotal and what the code is worth on it.
-  const applyCoupon = useCallback((code: string) => setAppliedCoupon(code), []);
+  const applyCoupon = useCallback((code: string, resolved?: CouponRow) => {
+    // A secret coupon isn't in the browsable list, so its resolved row is passed
+    // in and stashed (deduped by code) — that's what lets `coupon`/`discount`
+    // below find it and show the right total. A public code passes nothing and
+    // is already in `coupons`.
+    if (resolved) {
+      setResolvedExtras((prev) =>
+        prev.some((c) => c.code.toUpperCase() === resolved.code.toUpperCase())
+          ? prev
+          : [...prev, resolved]);
+    }
+    setAppliedCoupon(code);
+  }, []);
 
   const removeCoupon = useCallback(() => setAppliedCoupon(null), []);
 
@@ -729,8 +746,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   // The applied code resolved to the coupon row that actually qualifies on this
   // bag (per-boutique aware), or undefined.
   const coupon = useMemo(
-    () => findCoupon(coupons, appliedCoupon, subtotal, boutiqueSubtotals),
-    [coupons, appliedCoupon, subtotal, boutiqueSubtotals],
+    // Search the public list AND any resolved secret coupons, so an applied
+    // shared code prices correctly even though it never appears in the browse list.
+    () => findCoupon([...coupons, ...resolvedExtras], appliedCoupon, subtotal, boutiqueSubtotals),
+    [coupons, resolvedExtras, appliedCoupon, subtotal, boutiqueSubtotals],
   );
 
   /**

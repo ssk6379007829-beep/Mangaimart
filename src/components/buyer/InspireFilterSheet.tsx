@@ -78,7 +78,7 @@ export function InspireFilterSheet({
     options.filter((o) => has(o) || on(o));
 
   const catsPresent = useMemo(() => new Set(PRODUCTS.map((p) => termKey(p.cat))), [PRODUCTS]);
-  const occasionsPresent = useMemo(() => new Set(PRODUCTS.map((p) => termKey(p.occasion))), [PRODUCTS]);
+  const occasionsPresent = useMemo(() => new Set(PRODUCTS.flatMap((p) => (p.occasions ?? []).map(termKey))), [PRODUCTS]);
   const fabricsPresent = useMemo(() => new Set(PRODUCTS.map((p) => termKey(p.fabric))), [PRODUCTS]);
   const colorsPresent = useMemo(() => new Set(PRODUCTS.map((p) => termKey(p.color))), [PRODUCTS]);
   const sizesPresent = useMemo(() => new Set(PRODUCTS.flatMap((p) => (p.sizes ?? []).map(termKey))), [PRODUCTS]);

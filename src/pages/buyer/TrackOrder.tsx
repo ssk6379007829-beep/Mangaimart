@@ -134,6 +134,11 @@ export function TrackOrder() {
   // Recorded on the order since migration 0022. Older orders never stored it,
   // so fall back to inferring it from whatever the total exceeds the lines by.
   const delivery = order.shippingFee ?? Math.max(0, order.total - itemsTotal - codFee);
+  // A coupon was applied whenever the lines plus delivery come to more than what
+  // was actually paid. Derived rather than read off one field so it covers both a
+  // platform and a seller coupon at once, and the summary always reconciles:
+  // Items − Discount + Delivery = Paid. Rounded to shake off float noise.
+  const discount = Math.max(0, Math.round((itemsTotal + delivery + codFee - order.total) * 100) / 100);
   // Cash never collected on an order placed before cash on delivery was
   // withdrawn (migration 0085). Always false on a prepaid order, i.e. on every
   // order placed since — kept so an old row is not relabelled as "Paid".
@@ -684,6 +689,11 @@ export function TrackOrder() {
             <div style={css('display:flex;justify-content:space-between;color:var(--ag-ink-2);')}>
               <span>Items</span><span style={css('font-weight:700;')}>{fmt(itemsTotal)}</span>
             </div>
+            {discount > 0 && (
+              <div style={css('display:flex;justify-content:space-between;color:var(--ag-good);')}>
+                <span>Discount</span><span style={css('font-weight:800;')}>− {fmt(discount)}</span>
+              </div>
+            )}
             <div style={css('display:flex;justify-content:space-between;color:var(--ag-ink-2);')}>
               <span>Delivery</span>
               <span style={css(`font-weight:800;color:${delivery === 0 ? 'var(--ag-good)' : 'var(--ag-ink)'};`)}>{delivery === 0 ? 'FREE' : fmt(delivery)}</span>

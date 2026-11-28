@@ -360,11 +360,15 @@ export function ProductDetail() {
   if (!gallery.length) gallery.push(ap.image);
   const imgIndex = Math.min(activeImg, gallery.length - 1);
 
+  // Every occasion this piece suits (migration 0131), falling back to the single
+  // primary on a product from before the migration.
+  const occasions = ap.occasions?.length ? ap.occasions : (ap.occasion ? [ap.occasion] : []);
+
   // Only chips backed by what the seller actually entered — no invented
   // "Handcrafted" claim, and no fallback text standing in for a blank field.
   const highlights = [
     ...(ap.fabric ? [{ icon: 'diamond', label: ap.fabric }] : []),
-    ...(ap.occasion ? [{ icon: 'event_available', label: occasionLabel(ap.occasion) }] : []),
+    ...occasions.map((o) => ({ icon: 'event_available', label: occasionLabel(o) })),
   ];
 
   // Derived from what the piece already is, then whatever else the seller chose
@@ -373,7 +377,7 @@ export function ProductDetail() {
   const specs = [
     { label: 'Fabric', value: ap.fabric || 'Premium fabric' },
     { label: 'Category', value: ap.cat },
-    { label: 'Occasion', value: occasionLabel(ap.occasion) },
+    { label: occasions.length > 1 ? 'Occasions' : 'Occasion', value: occasions.map(occasionLabel).join(', ') || '—' },
     { label: 'Colour', value: ap.color || '—' },
     ...(ap.sizes?.length ? [{ label: 'Sizes', value: sortSizes(ap.sizes).join(', ') }] : []),
     { label: 'Crafted in', value: ap.city },

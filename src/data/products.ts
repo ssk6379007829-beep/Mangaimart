@@ -20,7 +20,9 @@ export async function fetchProducts(filters: ProductFilters = {}): Promise<Produ
   if (filters.maxPrice != null) query = query.lte('price', filters.maxPrice);
   if (filters.categories?.length) query = query.in('category', filters.categories);
   if (filters.colors?.length) query = query.in('color', filters.colors);
-  if (filters.occasions?.length) query = query.in('occasion', filters.occasions);
+  // A product carries several occasions (migration 0131), so match ANY of the
+  // selected ones against its array rather than equality on the single column.
+  if (filters.occasions?.length) query = query.overlaps('occasions', filters.occasions);
 
   if (filters.sort === 'Price: Low to High') query = query.order('price', { ascending: true });
   else if (filters.sort === 'Price: High to Low') query = query.order('price', { ascending: false });
@@ -61,7 +63,10 @@ export async function createProduct(input: {
   stock: number;
   fabric?: string;
   color?: string;
+  /** Primary occasion; derived from `occasions[0]` by trigger (0131) if omitted. */
   occasion?: string;
+  /** Every occasion this piece suits (migration 0131). */
+  occasions?: string[];
   tone?: number;
   description?: string;
   mrp?: number | null;
@@ -113,6 +118,7 @@ export async function updateProduct(
     category: string;
     color: string;
     occasion: string;
+    occasions: string[];
     fabric: string;
     description: string;
     mrp: number | null;

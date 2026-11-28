@@ -34,6 +34,8 @@ export function emptyCouponInput(boutiqueId: string | null): CouponInput {
     // Default a month out — a sensible, clearly-temporary window.
     expires_at: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
     active: true,
+    // Public by default; the form's "secret coupon" toggle opts in.
+    hidden: false,
   };
 }
 
@@ -51,6 +53,7 @@ export function couponInputFromRow(row: CouponRow): CouponInput {
     description: row.description,
     expires_at: row.expires_at,
     active: row.active,
+    hidden: row.hidden,
   };
 }
 

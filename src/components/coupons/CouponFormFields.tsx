@@ -142,6 +142,25 @@ export function CouponFormFields({
         />
         Active — buyers can use this code
       </label>
+
+      {/* Secret coupon (migration 0130). A hidden code never shows in the public
+          /coupons offers list — it only works for someone you share the code
+          with. The description above is then effectively internal, since buyers
+          only reach a secret code by being handed it. */}
+      <label style={css('display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;font-weight:700;color:var(--ag-ink-2);')}>
+        <input
+          type="checkbox"
+          checked={input.hidden ?? false}
+          onChange={(e) => onChange({ hidden: e.target.checked })}
+          style={css('width:18px;height:18px;margin-top:1px;accent-color:#D6336C;cursor:pointer;flex:none;')}
+        />
+        <span>
+          Secret coupon — hide from the offers list
+          <span style={css('display:block;margin-top:3px;font-size:11.5px;font-weight:600;color:var(--ag-muted);')}>
+            Buyers won’t see this in their coupons list. It only works for people you share the code with, who type it in at checkout.
+          </span>
+        </span>
+      </label>
     </div>
   );
 }

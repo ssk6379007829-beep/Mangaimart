@@ -49,7 +49,9 @@ export function MyProducts() {
     title: p.title,
     category: p.category,
     color: p.color ?? '',
-    occasion: p.occasion ?? '',
+    // Prefill every occasion (0131); fall back to the single column on a product
+    // from before the migration, so editing never drops its occasion.
+    occasions: p.occasions?.length ? p.occasions : (p.occasion ? [p.occasion] : []),
     fabric: p.fabric ?? '',
     price: String(p.price),
     stock: String(p.stock),
@@ -126,7 +128,9 @@ export function MyProducts() {
         size_stock,
         fabric: form.fabric.trim(),
         color: form.color.trim(),
-        occasion: form.occasion.trim(),
+        // Several occasions per product (migration 0131); primary stays occasions[0].
+        occasions: form.occasions,
+        occasion: form.occasions[0] ?? '',
         description: form.description.trim(),
         mrp: form.mrp.trim() ? Number(form.mrp) : null,
         weight_grams: form.weightGrams.trim() ? Number(form.weightGrams) : null,

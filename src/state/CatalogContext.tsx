@@ -48,6 +48,9 @@ function toProduct(p: ProductWithBoutique): Product {
     city: normalizeCity(p.boutique?.city),
     color: p.color ?? '',
     occasion: p.occasion ?? '',
+    // Prefer the array (0131); fall back to the single column on a row from
+    // before the migration, so a piece always has at least its primary occasion.
+    occasions: p.occasions?.length ? p.occasions : (p.occasion ? [p.occasion] : []),
     rating: Number(p.rating),
     reviews: p.reviews_count,
     tone: p.tone,

@@ -6,7 +6,7 @@ import { useShop } from '@/state/ShopContext';
 import { useCatalog } from '@/state/CatalogContext';
 import { couponSavings, isEligible, isExpired } from '@/lib/pricing';
 import { TONES, fmt } from '@/data/demo';
-import type { CouponRow } from '@/data/coupons';
+import { resolveCouponByCode, type CouponRow } from '@/data/coupons';
 
 // Where "Apply" sends the buyer back to. The bag and the payment screen both
 // open this page, and landing back on the one you came from — with the new
@@ -93,17 +93,31 @@ export function Coupons() {
       showToast(`Add ${fmt(Math.max(0, c.min_subtotal - base))} more to use ${c.code}`, 'error');
       return;
     }
-    applyCoupon(c.code);
+    // Pass the row too: a secret coupon (resolved by code) isn't in the browsable
+    // list, so ShopContext needs the row to price it. A public one dedupes away.
+    applyCoupon(c.code, c);
     const savings = couponSavings(c, subtotal, boutiqueSubtotals, shopTerms, buyerPlace);
     showToast(savings > 0 ? `${c.code} applied · you save ${fmt(savings)}` : `${c.code} applied`);
     navigate(from);
   };
 
-  const applyTyped = () => {
+  const [resolving, setResolving] = useState(false);
+
+  const applyTyped = async () => {
     const typed = code.trim().toUpperCase();
     if (!typed) return showToast('Enter a coupon code', 'error');
-    // Typed codes match against ALL active coupons, not just the ones on screen.
-    const match = coupons.find((c) => c.code.toUpperCase() === typed);
+    // First the public list already on screen. If it isn't there, it may be a
+    // SECRET coupon (migration 0130) someone shared — ask the server to resolve
+    // the exact code, since secret codes are never in the browsable list.
+    let match: CouponRow | null = coupons.find((c) => c.code.toUpperCase() === typed) ?? null;
+    if (!match) {
+      setResolving(true);
+      try {
+        match = await resolveCouponByCode(typed);
+      } finally {
+        setResolving(false);
+      }
+    }
     if (!match) return showToast(`${typed} isn’t a valid coupon`, 'error');
     redeem(match);
   };
@@ -157,7 +171,7 @@ export function Coupons() {
             spellCheck={false}
             style={css('border:none;background:none;flex:1;margin-left:11px;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ag-ink);min-width:0;')}
           />
-          <button onClick={applyTyped} style={css('height:44px;padding:0 20px;border:none;border-radius:12px;background:linear-gradient(135deg,#D6336C,#B02454);color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;')}>Apply</button>
+          <button onClick={applyTyped} disabled={resolving} style={css(`height:44px;padding:0 20px;border:none;border-radius:12px;background:linear-gradient(135deg,#D6336C,#B02454);color:#fff;font-weight:800;font-size:13.5px;cursor:${resolving ? 'default' : 'pointer'};opacity:${resolving ? 0.75 : 1};`)}>{resolving ? 'Checking…' : 'Apply'}</button>
         </div>
 
         {list.length === 0 && (

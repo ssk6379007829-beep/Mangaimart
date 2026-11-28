@@ -168,6 +168,11 @@ export function Coupons() {
                   <span style={css(`font-size:11px;font-weight:800;border-radius:6px;padding:2px 8px;${expired ? 'color:var(--ag-bad-text);background:var(--ag-bad-bg);' : c.active ? 'color:var(--ag-good-text);background:var(--ag-good-bg);' : 'color:var(--ag-muted);background:var(--ag-surface-2);'}`)}>
                     {expired ? 'EXPIRED' : c.active ? 'ACTIVE' : 'PAUSED'}
                   </span>
+                  {c.hidden && (
+                    <span style={css('display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;border-radius:6px;padding:2px 8px;color:var(--ag-info-text);background:var(--ag-info-bg);')}>
+                      <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:13px;")}>lock</span>SECRET
+                    </span>
+                  )}
                   <div style={css('flex:1;')} />
                   <div style={css('display:flex;gap:6px;')}>
                     <IconBtn icon="edit" onClick={() => openEdit(c)} />

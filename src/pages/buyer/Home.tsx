@@ -211,7 +211,8 @@ export function Home() {
    */
   const openCategory = (name: string) => {
     const isOccasion =
-      !PRODUCTS.some((p) => sameTerm(p.cat, name)) && PRODUCTS.some((p) => sameTerm(p.occasion, name));
+      !PRODUCTS.some((p) => sameTerm(p.cat, name)) &&
+      PRODUCTS.some((p) => (p.occasions ?? []).some((o) => sameTerm(o, name)));
     const next = { ...DEFAULT_FILTERS, ...(isOccasion ? { occasions: [name] } : { cats: [name] }) };
     setQuery('');
     setFilters(next);

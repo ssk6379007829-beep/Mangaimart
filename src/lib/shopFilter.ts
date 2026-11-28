@@ -31,7 +31,7 @@ export function matchesFilters(p: Product, filters: Filters, query = ''): boolea
     p.price <= filters.maxPrice &&
     (filters.cats.length === 0 || hasTerm(filters.cats, p.cat)) &&
     (filters.colors.length === 0 || hasTerm(filters.colors, p.color)) &&
-    (filters.occasions.length === 0 || hasTerm(filters.occasions, p.occasion)) &&
+    (filters.occasions.length === 0 || (p.occasions ?? []).some((o) => hasTerm(filters.occasions, o))) &&
     // The sizes the seller actually listed (`products.sizes`, migration 0008),
     // the same field the Inspire feed and the product page filter on — never a
     // value derived from the product id. A piece with no sizes recorded matches
@@ -74,7 +74,7 @@ export function availableFacets(
   return {
     cats: new Set(present('cats').map((p) => termKey(p.cat))),
     colors: new Set(present('colors').map((p) => termKey(p.color))),
-    occasions: new Set(present('occasions').map((p) => termKey(p.occasion))),
+    occasions: new Set(present('occasions').flatMap((p) => (p.occasions ?? []).map(termKey))),
     sizes: new Set(present('sizes').flatMap((p) => (p.sizes ?? []).map(termKey))),
   };
 }

@@ -9,7 +9,12 @@ export interface ProductWithBoutique {
   stock: number;
   fabric: string | null;
   color: string | null;
+  /** The primary occasion — kept equal to `occasions[0]` by trigger (migration
+   *  0131). Still read by the SEO canonical and older single-value code. */
   occasion: string | null;
+  /** Every occasion this piece suits (migration 0131). Source of truth for
+   *  buyer discovery; a piece appears under each one. Absent until 0131. */
+  occasions?: string[] | null;
   image_url: string | null;
   tone: number;
   featured: boolean;

@@ -85,7 +85,9 @@ export async function fetchFeed(opts: {
   }
 
   if (where?.categories?.length) q = q.in('category', where.categories);
-  if (where?.occasions?.length) q = q.in('occasion', where.occasions);
+  // Several occasions per product (migration 0131): match any of the selected
+  // ones against the array, not equality on the primary column.
+  if (where?.occasions?.length) q = q.overlaps('occasions', where.occasions);
   if (where?.fabrics?.length) q = q.in('fabric', where.fabrics);
   if (where?.colors?.length) q = q.in('color', where.colors);
   // `products.sizes` is a text[] (migration 0008), so a size filter is an array

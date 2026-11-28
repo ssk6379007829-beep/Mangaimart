@@ -36,7 +36,11 @@ export type Product = {
   boutiqueId?: string;
   city: string;
   color: string;
+  /** Primary occasion (= occasions[0]) — kept for display and the SEO canonical. */
   occasion: string;
+  /** Every occasion this piece suits (migration 0131). Buyer filters, landing
+   *  pages and tile counts match against this, so a piece shows under each. */
+  occasions: string[];
   rating: number;
   reviews: number;
   tone: number;

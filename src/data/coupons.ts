@@ -32,6 +32,12 @@ export type CouponRow = {
   /** UTC YYYY-MM-DD. */
   expires_at: string;
   active: boolean;
+  /**
+   * Secret coupon (0130): when true, the code is kept out of the public offers
+   * list and only resolves when someone types it exactly — a shareable, friends-
+   * &-family style code. Defaults false (a normal, browsable coupon).
+   */
+  hidden: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -49,6 +55,8 @@ export type CouponInput = {
   description: string;
   expires_at: string;
   active?: boolean;
+  /** Secret/shareable coupon — kept out of the public offers list (0130). */
+  hidden?: boolean;
 };
 
 /**
@@ -62,7 +70,7 @@ export type CouponInput = {
  * limited offer are left to race for).
  */
 const BASE_COLUMNS =
-  'id, code, boutique_id, type, off, min_subtotal, max_discount, description, expires_at, active, created_at, updated_at';
+  'id, code, boutique_id, type, off, min_subtotal, max_discount, description, expires_at, active, hidden, created_at, updated_at';
 /**
  * The operator-only columns: the redemption limits from 0049 and the author
  * from 0036.
@@ -162,6 +170,7 @@ function normalize(row: Record<string, unknown>): CouponRow {
     description: String(row.description ?? ''),
     expires_at: String(row.expires_at ?? ''),
     active: Boolean(row.active),
+    hidden: Boolean(row.hidden),
     created_by: (row.created_by as string | null) ?? null,
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
@@ -185,6 +194,32 @@ export async function fetchActiveCoupons(): Promise<CouponRow[]> {
     .from('coupons').select(BASE_COLUMNS).eq('active', true).gte('expires_at', todayUTC());
   if (error) throw error;
   return (data ?? []).map((r) => normalize(r as Record<string, unknown>));
+}
+
+/**
+ * Resolve a single SECRET (hidden) coupon the public list never carried, by its
+ * exact code — migration 0130's `resolve_coupon_code`. The buyer app calls this
+ * only as a fallback when a typed code isn't among the browsable coupons already
+ * loaded: a shared friends-&-family code lives nowhere on the device until it is
+ * typed, so this is the one round trip that fetches it.
+ *
+ * Returns null — never throws — for a miss, an expired/inactive code, or a
+ * project without 0130 yet (the RPC simply isn't in the schema cache). A failed
+ * secret-code lookup must read as "not a valid coupon", not crash the apply.
+ */
+export async function resolveCouponByCode(code: string): Promise<CouponRow | null> {
+  const trimmed = code.trim();
+  if (!trimmed) return null;
+  try {
+    const { data, error } = await supabase.rpc('resolve_coupon_code', { p_code: trimmed });
+    if (error || !data) return null;
+    // A set-returning RPC comes back as an array; take the one row (code is
+    // unique, and the function LIMITs to 1 regardless).
+    const row = Array.isArray(data) ? data[0] : data;
+    return row ? normalize(row as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Admin console: every coupon, newest first (RLS "admin all" returns them). */
@@ -212,6 +247,7 @@ function toDbFields(input: CouponInput) {
     description: input.description.trim(),
     expires_at: input.expires_at,
     active: input.active ?? true,
+    hidden: input.hidden ?? false,
   };
 }
 
