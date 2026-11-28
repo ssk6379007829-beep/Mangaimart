@@ -5,8 +5,11 @@ import { fmtInr } from '@/lib/tokens';
 import { useAsync } from '@/hooks/useAsync';
 import { fetchCategoryStats, fetchRevenueByCity, fetchDashboard } from '@/data/admin';
 import { fetchEarnings, grossIncome, totalCosts, netProfit, blankWindow, type PeriodRow } from '@/data/earnings';
+import { fetchAllOrdersAdmin } from '@/data/orders';
 import { StatCard, Card, Select, GhostButton, DataTable, Icon, T, type Column } from '@/components/admin/kit';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { DonutChart } from '@/components/charts/DonutChart';
+import { channelSplit, statusSplit, paymentSplit } from '@/lib/orderBreakdowns';
 
 /**
  * Reports & Analytics — MangaiMart's books over time.
@@ -62,8 +65,12 @@ export function Reports() {
   const { data: catStats, loading: catLoading } = useAsync(() => fetchCategoryStats(), []);
   const { data: cityBars } = useAsync(() => fetchRevenueByCity(), []);
   const { data: dash, loading: dashLoading } = useAsync(() => fetchDashboard(), []);
+  // Platform-wide orders, for the composition donuts below.
+  const { data: allOrders } = useAsync(() => fetchAllOrdersAdmin(), []);
   const [range, setRange] = useState<Range>('week');
   const [showMarket, setShowMarket] = useState(false);
+
+  const ORDERS = useMemo(() => allOrders ?? [], [allOrders]);
 
   const CAT_STATS = catStats ?? [];
   const CITY_BARS = cityBars ?? [];
@@ -229,6 +236,21 @@ export function Reports() {
             Expenses read as ₹0 — migration 0056 must be applied.
           </div>
         )}
+      </div>
+
+      {/* Sales breakdown — interactive donuts, platform-wide across all shops. */}
+      <div className="agx-adm-g2" style={css('margin-top:16px;')}>
+        {([
+          { title: 'Online vs Offline', sub: 'By revenue', segments: channelSplit(ORDERS), money: true },
+          { title: 'Order status', sub: 'By order count', segments: statusSplit(ORDERS), money: false },
+          { title: 'Payment method', sub: 'By revenue', segments: paymentSplit(ORDERS), money: true },
+        ] as const).map((c) => (
+          <Card key={c.title}>
+            <div style={css('font-weight:800;font-size:15px;')}>{c.title}</div>
+            <div style={css(`font-size:12px;color:${T.muted};margin-top:2px;margin-bottom:16px;`)}>{c.sub} · all shops</div>
+            <DonutChart segments={c.segments} formatValue={c.money ? compactInr : (n) => String(n)} centerLabel={c.money ? 'Revenue' : 'Orders'} />
+          </Card>
+        ))}
       </div>
 
       {/* Marketplace mix — the sellers' side, kept but out of the headline. */}
