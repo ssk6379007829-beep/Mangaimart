@@ -42,7 +42,7 @@ const STATUS_CHIP: Record<BoutiqueStatus, { bg: string; fg: string }> = {
   rejected: { bg: 'var(--ag-bad-bg)', fg: 'var(--ag-bad-text)' },
 };
 
-type TabKey = 'overview' | 'products' | 'orders' | 'customers' | 'payouts' | 'reviews' | 'messages' | 'delivery' | 'activity' | 'application';
+type TabKey = 'overview' | 'products' | 'orders' | 'offline' | 'customers' | 'payouts' | 'reviews' | 'messages' | 'delivery' | 'activity' | 'application';
 
 const fmtDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -69,6 +69,7 @@ export function BoutiqueDetail() {
     { key: 'products' as const, label: 'Products' },
     ...(canMoney ? [
       { key: 'orders' as const, label: 'Orders' },
+      { key: 'offline' as const, label: 'Offline sales' },
       { key: 'customers' as const, label: 'Customers' },
       { key: 'payouts' as const, label: 'Payouts' },
     ] : []),
@@ -214,6 +215,8 @@ export function BoutiqueDetail() {
       {tab === 'products' && <ProductsTab boutiqueId={boutique.id} />}
 
       {tab === 'orders' && canMoney && <OrdersTab boutiqueId={boutique.id} />}
+
+      {tab === 'offline' && canMoney && <OfflineSalesTab boutiqueId={boutique.id} />}
 
       {tab === 'customers' && canMoney && <CustomersTab boutiqueId={boutique.id} />}
 
@@ -430,6 +433,50 @@ function PayoutsTab({ boutiqueId }: { boutiqueId: string }) {
             ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** This shop's walk-in / POS sales — orders with channel='offline' (migration
+ *  0009), recorded by the seller on their Billing page. Admin only. */
+function OfflineSalesTab({ boutiqueId }: { boutiqueId: string }) {
+  const navigate = useNavigate();
+  const { data, loading } = useAsync(() => fetchOrdersForBoutique(boutiqueId), [boutiqueId]);
+  const sales = (data ?? []).filter((o) => o.channel === 'offline');
+  const total = sales.reduce((s, o) => s + Number(o.total || 0), 0);
+
+  if (loading && sales.length === 0 && (data?.length ?? 0) === 0) {
+    return <div style={css(`padding:18px;color:${T.muted};font-size:13.5px;`)}>Loading offline sales…</div>;
+  }
+  if (sales.length === 0) {
+    return <Card><EmptyState icon="point_of_sale" title="No offline sales" sub="Walk-in sales the shop records on its Billing page appear here." /></Card>;
+  }
+
+  return (
+    <div style={css('display:flex;flex-direction:column;gap:16px;')}>
+      <div className="agx-adm-g2">
+        <StatCard label="Offline sales" value={String(sales.length)} icon="point_of_sale" tint="var(--ag-surface-2)" ic="#D6336C" />
+        <StatCard label="Offline revenue" value={fmtInr(total)} icon="payments" tint="var(--ag-good-bg)" ic="var(--ag-good-text)" />
+      </div>
+
+      <div style={css('display:flex;flex-direction:column;gap:10px;')}>
+        {sales.map((o) => (
+          <div
+            key={o.id}
+            className="agx-adm-row" data-clickable="true"
+            onClick={() => navigate(adminPath(`orders/${o.id}`))}
+            style={css(T.card + 'padding:13px 15px;display:flex;align-items:center;gap:13px;cursor:pointer;')}
+          >
+            <div style={css('flex:1;min-width:0;')}>
+              <div style={css('font-weight:700;font-size:13.5px;')}>{o.order_number}</div>
+              <div style={css(`font-size:11.5px;color:${T.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`)}>
+                {o.guest_name || 'Walk-in'} · {o.items?.length ?? 0} item{(o.items?.length ?? 0) === 1 ? '' : 's'} · {o.payment_method || 'cash'} · {new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </div>
+            </div>
+            <span style={css('font-weight:800;font-size:13.5px;font-variant-numeric:tabular-nums;')}>{fmtInr(o.total)}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
