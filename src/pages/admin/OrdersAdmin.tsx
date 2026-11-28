@@ -6,6 +6,8 @@ import { useAuth } from '@/auth/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebounced } from '@/hooks/useDebounced';
 import { fetchOrdersAdminPaged } from '@/data/orders';
+import { fetchShipment, fetchShipmentEvents } from '@/data/shipments';
+import { CourierTracker } from '@/components/order/CourierTracker';
 import { canSeePlatformMoney } from '@/lib/staffAccess';
 import type { OrderWithDetails } from '@/data/types';
 import { useSettings } from '@/data/settings';
@@ -108,6 +110,13 @@ export function OrderDetail({ o, onSetStatus }: { o: OrderWithDetails; onSetStat
   const currentIdx = FLOW.indexOf(o.status);
   const rejected = o.status === 'rejected';
 
+  // The live courier shipment + its scans, so the admin sees the SAME detailed
+  // tracker the seller does (booked → … → delivered). Both degrade to null/[] on
+  // an un-migrated deploy or a manually-shipped parcel, which just falls back to
+  // the simple stage stepper below.
+  const { data: shipment } = useAsync(() => fetchShipment(o.id).catch(() => null), [o.id]);
+  const { data: events } = useAsync(() => fetchShipmentEvents(o.id).catch(() => []), [o.id, shipment?.last_status]);
+
   return (
     <div style={css('display:flex;flex-direction:column;gap:16px;')}>
       {/* Status timeline */}
@@ -115,6 +124,8 @@ export function OrderDetail({ o, onSetStatus }: { o: OrderWithDetails; onSetStat
         <div style={css('font-weight:800;font-size:13px;margin-bottom:14px;')}>Fulfilment</div>
         {rejected ? (
           <StatusPill status="rejected" label="Cancelled" />
+        ) : shipment ? (
+          <CourierTracker shipment={shipment} events={events ?? []} />
         ) : (
           <div style={css('display:flex;align-items:center;')}>
             {FLOW.map((step, i) => {
