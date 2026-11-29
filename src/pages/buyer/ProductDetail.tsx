@@ -96,6 +96,9 @@ export function ProductDetail() {
   // swiped on touch; thumbnails and the arrows scroll it to the picked slide.
   const galleryRef = useRef<HTMLDivElement>(null);
   const [activeImg, setActiveImg] = useState(0);
+  // A multi-occasion piece (migration 0131) can carry many chips; collapse past
+  // the first few behind a "+N more" pill so the row stays short by default.
+  const [showAllTags, setShowAllTags] = useState(false);
   const reviewsRef = useRef<HTMLDivElement>(null);
 
   /**
@@ -737,11 +740,24 @@ export function ProductDetail() {
           </div>
 
           <div style={css('display:flex;flex-wrap:wrap;gap:9px;margin-top:20px;')}>
-            {highlights.map((h) => (
+            {(showAllTags ? highlights : highlights.slice(0, 4)).map((h) => (
               <span key={h.label} style={css('display:flex;align-items:center;gap:7px;background:var(--ag-bg);border:1px solid var(--ag-surface-3);border-radius:12px;padding:9px 13px;font-size:12.5px;font-weight:700;color:var(--ag-ink-2);')}>
                 <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:17px;color:var(--ag-crimson);")}>{h.icon}</span>{h.label}
               </span>
             ))}
+            {/* Collapse a long occasion list (migration 0131) behind a pill that
+                matches the chips but reads as a control — crimson, with a chevron. */}
+            {highlights.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTags((v) => !v)}
+                aria-expanded={showAllTags}
+                style={css('display:flex;align-items:center;gap:5px;background:var(--ag-surface);border:1px solid var(--ag-crimson);border-radius:12px;padding:9px 13px;font-size:12.5px;font-weight:800;color:var(--ag-crimson);cursor:pointer;font-family:inherit;')}
+              >
+                {showAllTags ? 'Show less' : `+${highlights.length - 4} more`}
+                <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:16px;")}>{showAllTags ? 'expand_less' : 'expand_more'}</span>
+              </button>
+            )}
           </div>
 
           {/* The one link on the site that says a shop's name and points at that
