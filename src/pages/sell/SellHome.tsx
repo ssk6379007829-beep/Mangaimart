@@ -14,7 +14,6 @@ import {
   DeepPanel,
   Display,
   Eyebrow,
-  GhostCta,
   IconPoint,
   Lede,
   Point,
@@ -26,6 +25,7 @@ import {
   Wrap,
 } from './parts';
 import { FACE, HEADING_SM, LABEL, SUBHEAD } from './type';
+import { HowItWorksVideo } from './HowItWorksVideo';
 import { SELLER_STORIES, START_SELLING, WHAT_YOU_NEED } from './sellContent';
 import { useSellerTerms } from './useSellerTerms';
 
@@ -172,19 +172,13 @@ function Hero({ terms }: { terms: ReturnType<typeof useSellerTerms> }) {
               </strong>.
             </Lede>
 
-            {/* Hand-rolled rather than `CtaPair`, only so the secondary can
-                carry the play glyph - its `secondaryLabel` is a plain string. */}
+            {/* Hand-rolled rather than `CtaPair`, only so the secondary can be
+                the video control (opens a lightbox in place) rather than a link. */}
             <div style={css('display:flex;flex-wrap:wrap;gap:16px;margin-top:36px;')}>
               <PrimaryCta to={START_SELLING} onDeep>
                 Start selling today
               </PrimaryCta>
-              <GhostCta to="/sell/how-it-works" onDeep>
-                <Icon
-                  name="play_circle"
-                  style={css("font-size:20px;font-variation-settings:'wght' 200;")}
-                />
-                See how it works
-              </GhostCta>
+              <HowItWorksVideo onDeep />
             </div>
 
             <HeroStats terms={terms} />
