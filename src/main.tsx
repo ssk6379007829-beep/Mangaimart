@@ -9,7 +9,7 @@ import { TaxonomyProvider } from '@/state/TaxonomyContext';
 import { ShopProvider } from '@/state/ShopContext';
 import { NotificationProvider } from '@/state/NotificationContext';
 import { Toaster } from '@/components/ui/Toaster';
-import { UpdateNotice } from '@/components/layout/UpdateNotice';
+import { FreshDeployReloader } from '@/components/layout/FreshDeployReloader';
 import { supabaseConfigError } from '@/lib/supabase';
 import { installStaleChunkRecovery } from '@/lib/appUpdate';
 import { installContentProtection } from '@/lib/contentProtection';
@@ -56,13 +56,14 @@ createRoot(document.getElementById('root')!).render(
                 <ShopProvider>
                   <NotificationProvider>
                     <App />
+                    {/* Silently swaps a stale tab onto a new deploy at the next
+                        page change — no banner, no mid-task reload. */}
+                    <FreshDeployReloader />
                     {/* The single toast renderer, mounted at the root rather
                         than inside a layout: the auth screens and the admin
                         login render outside both AppShell and AdminLayout, so
                         a renderer in either would drop their messages. */}
                     <Toaster />
-                    {/* Offers the new build; never takes the page away mid-task. */}
-                    <UpdateNotice />
                     {/* Vercel Web Analytics — no-ops outside a Vercel deployment. */}
                     <Analytics />
                   </NotificationProvider>

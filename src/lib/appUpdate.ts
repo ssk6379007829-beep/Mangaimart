@@ -1,5 +1,5 @@
 /**
- * Notices when the deployed site has moved on from the copy in this tab.
+ * Keeps this tab honest about the deployed build, two independent ways.
  *
  * Single-page apps are the one kind of site that can go stale indefinitely: a
  * phone left on the orders screen keeps running whatever bundle it downloaded
@@ -7,10 +7,15 @@
  * are deleted from the CDN by the new deploy, so the *next* thing that user taps
  * fails to load with a blank screen.
  *
- * Vite fingerprints the entry bundle (`/assets/index-<hash>.js`), so a changed
- * filename in the freshly fetched `index.html` is a deploy, exactly and with no
- * server support. The response is never a forced reload — we surface it and let
- * the user pick the moment (see `UpdateNotice`).
+ *   1. `isUpdateAvailable` detects a newer deploy by comparing the entry-bundle
+ *      fingerprint. It drives a SILENT swap onto the new build at the user's next
+ *      route change (see `FreshDeployReloader`) — no banner, no interruption, and
+ *      never while they are mid-task (it rides `canRefreshNow`).
+ *   2. The stale-chunk recovery below catches a chunk that failed to load and
+ *      does the one reload the user would have done themselves, once.
+ *
+ * There is deliberately NO proactive "a new version is ready" refresh banner —
+ * that nag was removed; the swap in (1) is invisible instead.
  */
 
 const ENTRY_RE = /<script[^>]+type="module"[^>]+src="([^"]+)"/i;
