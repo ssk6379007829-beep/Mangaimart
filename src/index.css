@@ -337,6 +337,19 @@ select:-webkit-autofill {
 /* Seller dashboard: 4 overview tiles → 2 up on a phone. */
 .agx-sd-stats { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 860px) { .agx-sd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Inspire story viewer: fills the screen on a phone; on a wider screen it
+   becomes a centred portrait "phone" frame so the photo keeps a 9:16 crop
+   instead of being stretched full-width and sliced to a middle band. */
+.agx-story-frame { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+@media (min-width: 640px) {
+  .agx-story-frame {
+    height: min(100dvh - 32px, 900px);
+    width: auto;
+    aspect-ratio: 9 / 16;
+    border-radius: 22px;
+    box-shadow: 0 30px 80px -24px rgba(0, 0, 0, 0.7);
+  }
+}
 .agx-sd-quick { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 860px) { .agx-sd-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .agx-sd-stats > *, .agx-sd-quick > * { min-width: 0; }

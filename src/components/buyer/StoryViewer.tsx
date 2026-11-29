@@ -134,7 +134,13 @@ export function StoryViewer({
   };
 
   return createPortal(
-    <div style={css('position:fixed;inset:0;z-index:1300;background:#140810;display:flex;flex-direction:column;animation:agx-fade .18s ease;')}>
+    // The backdrop fills the viewport and centres the story. On a phone the frame
+    // below fills the whole screen; on a wider screen it becomes a centred
+    // portrait "phone" so the photo is no longer stretched full-width and cropped
+    // to a thin middle band (see `.agx-story-frame` in index.css). Clicking the
+    // dark area outside the frame closes the viewer.
+    <div onClick={onClose} style={css('position:fixed;inset:0;z-index:1300;background:#140810;display:flex;align-items:center;justify-content:center;animation:agx-fade .18s ease;')}>
+      <div className="agx-story-frame" onClick={(e) => e.stopPropagation()}>
       {/* ── Photo ── */}
       <div style={css(`position:absolute;inset:0;background:${TONES[current.tone % TONES.length]};`)}>
         {/* Full-screen: the default grid-tile `sizes` would have the browser
@@ -219,6 +225,7 @@ export function StoryViewer({
             <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:18px;")}>arrow_forward</span>
           </span>
         </button>
+      </div>
       </div>
     </div>,
     document.body,
