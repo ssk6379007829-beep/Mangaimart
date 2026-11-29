@@ -320,6 +320,15 @@ export function ProductDetail() {
     .sort((a, b) => (b.cat === ap.cat ? 1 : 0) - (a.cat === ap.cat ? 1 : 0))
     .slice(0, 30);
 
+  // Other boutiques to discover — the shop-profiles strip at the foot of the
+  // page. Excludes this product's own shop (it already has "More from this
+  // boutique" above) and any with nothing listed; verified and best-stocked
+  // shops lead, then rating.
+  const exploreBoutiques = BOUTIQUES
+    .filter((b) => b.id !== boutiqueId && b.products > 0)
+    .sort((a, b) => Number(b.verified) - Number(a.verified) || b.products - a.products || b.rating - a.rating)
+    .slice(0, 6);
+
   // The same piece in its other colours (migration 0103). Read straight off the
   // catalogue already in memory rather than a fresh query — it is the same
   // buyer-visible set, so a colour whose shop isn't approved, or whose listing
@@ -1099,6 +1108,61 @@ export function ProductDetail() {
           {youMayLike.map((p) => renderCard(p))}
         </div>
       </div>
+
+      {/* EXPLORE BOUTIQUES — shop profiles to discover, matching the home page's
+          "Best-selling boutiques" card (cover · logo · name · city · styles /
+          rating). Each card opens that shop's profile. */}
+      {exploreBoutiques.length > 0 && (
+        <div style={css('max-width:1300px;margin:0 auto;padding:0 clamp(16px,4vw,44px) clamp(28px,4vw,56px);')}>
+          <div>
+            <div className="agx-eyebrow" style={css('font-size:10.5px;color:var(--ag-crimson);')}>Shops you may love</div>
+            <div style={css("font-family:var(--ag-display);font-weight:700;font-size:clamp(26px,3vw,38px);line-height:1.06;margin-top:6px;")}>Explore boutiques</div>
+            <div style={css('color:var(--ag-muted);font-size:13px;margin-top:6px;')}>
+              Verified independent boutiques across India — tap any to visit the shop.
+            </div>
+          </div>
+          <div className="agx-pgrid" style={css('gap:clamp(12px,1.8vw,20px);margin-top:22px;')}>
+            {exploreBoutiques.map((b) => (
+              <div
+                key={b.id}
+                onClick={() => navigate(routes.boutique(b))}
+                className="agx-lift"
+                role="link"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter') navigate(routes.boutique(b)); }}
+                aria-label={`Visit ${b.name}`}
+                style={css('cursor:pointer;background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:18px;overflow:hidden;box-shadow:0 14px 34px -28px rgba(107,20,54,.5);')}
+              >
+                <div className="agx-thumb-media" style={css(`aspect-ratio:16/9;background:${TONES[b.tone ?? 0]};position:relative;`)}>
+                  <ImageSlot src={b.image || b.logo} placeholder={b.name} fallback="brand" sizes="320px" style={css('position:absolute;inset:0;')} />
+                </div>
+                <div style={css('padding:13px 15px 15px;')}>
+                  <div style={css('display:flex;align-items:center;gap:10px;')}>
+                    <BoutiqueLogo name={b.name} src={b.logo} size={40} radius={12} />
+                    <div style={css('min-width:0;flex:1;')}>
+                      <div style={css('display:flex;align-items:center;gap:5px;')}>
+                        <span style={css("font-weight:700;font-size:15.5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;")}>{b.name}</span>
+                        {b.verified && <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:15px;color:#3A9BE0;flex:none;")}>verified</span>}
+                      </div>
+                      <div style={css('color:var(--ag-muted);font-size:12px;display:flex;align-items:center;gap:3px;margin-top:2px;')}>
+                        <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:14px;")}>location_on</span>{b.city}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={css('display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:11px;border-top:1px solid var(--ag-border-soft);')}>
+                    <div style={css("font-variant-numeric:tabular-nums;font-size:11px;color:var(--ag-muted-soft);letter-spacing:.04em;")}>{b.products} {b.products === 1 ? 'style' : 'styles'}</div>
+                    {showsRating(b.rating, b.reviews) && (
+                      <div style={css('display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;background:var(--ag-bg);border:1px solid var(--ag-surface-3);border-radius:10px;padding:4px 9px;white-space:nowrap;')}>
+                        <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:15px;color:var(--ag-star);")}>star</span>{b.rating} <span style={css('color:var(--ag-muted-soft);font-weight:600;')}>· {b.reviews}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* STICKY MOBILE ACTION BAR
           Also the page's navigation: on phones this bar REPLACES the five-tab
