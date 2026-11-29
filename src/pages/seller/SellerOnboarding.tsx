@@ -778,6 +778,22 @@ export function SellerOnboarding() {
 
         {step === 0 && !otpEmail && (
           <SectionCard subtitle="This is how you sign back in. Your boutique details come next — you only enter them once.">
+            {/* Google first, matching the sign-in screen (SignIn.tsx): the
+                one-tap option sits above the name/email/password form, then an
+                "OR" divider. */}
+            <button
+              type="button"
+              onClick={continueWithGoogle}
+              style={css('height:50px;border:1.5px solid var(--ag-border);background:var(--ag-surface);border-radius:14px;font-weight:700;font-size:14px;cursor:pointer;color:var(--ag-ink);display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit;')}
+            >
+              <GoogleIcon size={19} />Continue with Google
+            </button>
+            <div style={css('display:flex;align-items:center;gap:10px;')}>
+              <span style={css('flex:1;height:1px;background:var(--ag-surface-3);')} />
+              <span style={css('font-size:12px;font-weight:700;color:var(--ag-muted-soft);')}>OR</span>
+              <span style={css('flex:1;height:1px;background:var(--ag-surface-3);')} />
+            </div>
+
             <Field label="Your full name *" value={account.fullName} onChange={(v) => setAcct('fullName', v)} placeholder="Lakshmi Priya" error={accountErrors.fullName} />
             <Field label="Email address *" value={account.email} onChange={(v) => setAcct('email', v)} placeholder="you@boutique.com" inputMode="email" error={accountErrors.email} />
             <Field
@@ -791,19 +807,6 @@ export function SellerOnboarding() {
             />
 
             <ConsentCheckbox checked={accountConsent} onChange={setAccountConsent} attention={accountConsentNudge} />
-
-            <div style={css('display:flex;align-items:center;gap:10px;')}>
-              <span style={css('flex:1;height:1px;background:var(--ag-surface-3);')} />
-              <span style={css('font-size:12px;font-weight:700;color:var(--ag-muted-soft);')}>OR</span>
-              <span style={css('flex:1;height:1px;background:var(--ag-surface-3);')} />
-            </div>
-            <button
-              type="button"
-              onClick={continueWithGoogle}
-              style={css('height:50px;border:1.5px solid var(--ag-border);background:var(--ag-surface);border-radius:14px;font-weight:700;font-size:14px;cursor:pointer;color:var(--ag-ink);display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit;')}
-            >
-              <GoogleIcon size={19} />Continue with Google
-            </button>
 
             <ConsentNotice />
 
