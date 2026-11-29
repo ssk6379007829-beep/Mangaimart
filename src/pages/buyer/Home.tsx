@@ -445,9 +445,16 @@ export function Home() {
                       twice (Lighthouse `image-redundant-alt`). The placeholder
                       is still needed — it is the visible fallback when a
                       category has no photo. */}
-                  <ImageSlot src={c.image} placeholder={c.name} alt="" sizes="116px" style={css('position:absolute;inset:0;')} />
+                  {/* Bias the square crop upward (like the hero) so a standing
+                      model's head isn't sliced off the top — a centred crop on a
+                      portrait keeps only the mid-torso. */}
+                  <ImageSlot src={c.image} placeholder={c.name} alt="" sizes="116px" objectPosition="center 20%" style={css('position:absolute;inset:0;')} />
                   <span style={css('position:absolute;inset:0;border-radius:50%;background:linear-gradient(180deg,rgba(30,8,18,0) 55%,rgba(30,8,18,.42) 100%);')} />
-                  <span aria-hidden="true" style={css("position:absolute;left:0;right:0;bottom:8px;text-align:center;font-family:'Material Symbols Outlined';font-size:17px;color:#F4D9A6;text-shadow:0 2px 8px rgba(0,0,0,.5);")}>{c.icon}</span>
+                  {/* Centred with a transform, NOT left:0/right:0 + text-align:
+                      the icon is `display:flex` (global icon rule), so the span
+                      shrank to the glyph and sat at the left edge instead of the
+                      middle. */}
+                  <span aria-hidden="true" style={css("position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-family:'Material Symbols Outlined';font-size:17px;color:#F4D9A6;text-shadow:0 2px 8px rgba(0,0,0,.5);")}>{c.icon}</span>
                 </span>
               </span>
             </span>
