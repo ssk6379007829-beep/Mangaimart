@@ -2,14 +2,18 @@ import { useNavigate } from 'react-router-dom';
 import { css } from '@/lib/css';
 import { useDismissOnEscape } from '@/hooks/useDismissOnEscape';
 import { useShop } from '@/state/ShopContext';
+import { shopPath } from '@/lib/searchParams';
 import { SORTS } from '@/data/demo';
 
 /** Bottom-sheet sort picker, shown over the results screen on mobile. */
 export function SortSheet() {
   const navigate = useNavigate();
-  const { filters, setSort } = useShop();
+  const { filters, setSort, query } = useShop();
 
-  const close = () => navigate('/shop');
+  // Close back to the grid with the current filters kept in the URL — `/shop`
+  // is the source of truth, so a bare path would reset them (see
+  // @/lib/searchParams `shopPath`).
+  const close = () => navigate(shopPath({ query, filters }));
   useDismissOnEscape(close);
 
   return (
@@ -25,7 +29,7 @@ export function SortSheet() {
             return (
               <button
                 key={s}
-                onClick={() => { setSort(s); close(); }}
+                onClick={() => { setSort(s); navigate(shopPath({ query, filters: { ...filters, sort: s } })); }}
                 style={css(`display:flex;align-items:center;justify-content:space-between;border:none;background:none;padding:15px 4px;cursor:pointer;font-size:15px;font-weight:${on ? 800 : 600};color:${on ? 'var(--ag-ink)' : 'var(--ag-label)'};border-bottom:1px solid var(--ag-border-soft);`)}
               >
                 {s}<span aria-hidden="true" style={css(`font-family:'Material Symbols Outlined';color:#D6336C;opacity:${on ? 1 : 0};`)}>check_circle</span>

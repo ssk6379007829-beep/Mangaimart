@@ -6,6 +6,7 @@ import { useCatalog } from '@/state/CatalogContext';
 import { useTaxonomy } from '@/state/TaxonomyContext';
 import { sortSizes } from '@/lib/sizes';
 import { matchesFilters, availableFacets } from '@/lib/shopFilter';
+import { shopPath } from '@/lib/searchParams';
 import { hasTerm, termKey } from '@/lib/vocabulary';
 import { fmt } from '@/data/demo';
 
@@ -33,7 +34,10 @@ export function FilterSheet() {
   // grid has to deliver it, so they share one function (@/lib/shopFilter).
   const results = PRODUCTS.filter((p) => matchesFilters(p, filters, query));
 
-  const close = () => navigate('/shop');
+  // Carry the chosen filters back in the URL — `/shop` is the source of truth,
+  // so closing to a bare path would make Results read "no filters" and reset
+  // everything just tapped (see @/lib/searchParams `shopPath`).
+  const close = () => navigate(shopPath({ query, filters }));
   useDismissOnEscape(close);
   const pricePlus = filters.maxPrice >= 10000 ? '+' : '';
 

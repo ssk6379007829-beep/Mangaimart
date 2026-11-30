@@ -378,7 +378,7 @@ export function Results() {
         {/* MOBILE FILTER / SORT BAR — floats above the dock on small screens. */}
         <div className="agx-mob-actionbar" style={css('position:fixed;left:0;right:0;bottom:96px;z-index:20;justify-content:center;gap:12px;padding:0 16px;pointer-events:none;')}>
           <button
-            onClick={() => navigate('/shop/filter')}
+            onClick={() => navigate({ pathname: '/shop/filter', search })}
             style={css('pointer-events:auto;flex:1;max-width:200px;height:52px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--ag-border);border-radius:16px;background:var(--ag-surface);color:var(--ag-crimson);font-weight:800;font-size:14.5px;cursor:pointer;box-shadow:0 16px 34px -14px rgba(107,20,54,.55);')}
           >
             <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:20px;")}>tune</span>
@@ -388,7 +388,7 @@ export function Results() {
             )}
           </button>
           <button
-            onClick={() => navigate('/shop/sort')}
+            onClick={() => navigate({ pathname: '/shop/sort', search })}
             style={css('pointer-events:auto;flex:1;max-width:200px;height:52px;display:flex;align-items:center;justify-content:center;gap:8px;border:none;border-radius:16px;background:linear-gradient(135deg,#D6336C,#B02454);color:#fff;font-weight:800;font-size:14.5px;cursor:pointer;box-shadow:0 16px 34px -14px rgba(214,51,108,.75);')}
           >
             <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:20px;")}>swap_vert</span>
