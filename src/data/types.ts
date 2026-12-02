@@ -255,6 +255,10 @@ export interface OrderWithDetails {
   guest_pincode?: string | null;
   payment_id?: string | null;
   refunded?: boolean;
+  /** The settlement this order was paid out in, if any (migration 0025). Null
+   *  until settled; once set, the order's commission was locked at that payout's
+   *  rate — see `fetchSettledRate`/`orderCommissionRate` in src/data/payouts.ts. */
+  payout_id?: string | null;
   channel?: 'online' | 'offline';
   payment_method?: string | null;
   /** Settlement state. Always 'paid' on a new order — every one is prepaid

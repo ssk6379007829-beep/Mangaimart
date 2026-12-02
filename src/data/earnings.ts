@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { currentSettings } from '@/data/settings';
+import { fetchSettledRates, orderCommissionRate } from '@/data/payouts';
 import { isMissingExpensesTable } from '@/data/expenses';
 import type { OrderStatus, AdStatus } from '@/types/database';
 
@@ -27,13 +28,13 @@ import type { OrderStatus, AdStatus } from '@/types/database';
  *    months stay reconcilable. The coupon cost is NOT reversed — that discount
  *    was spent to win the sale whether or not it later came back.
  *
- * One caveat worth knowing: `platform_settings.commission_pct` is a single live
- * rate with no history, so changing it re-prices every past order in this view.
- * Nothing here can fix that; only a per-order commission column could.
+ * Commission is locked when an order is PAID OUT. A settled order keeps the rate
+ * it was actually settled at — read from its payout (migration 0134 made that
+ * rate the admin-editable `commission_pct`, so without this a rate change would
+ * rewrite what the platform already earned on money it has paid). Orders not yet
+ * paid out are still a live projection at the current rate. See
+ * `orderCommissionRate` in src/data/payouts.ts.
  */
-
-/** The live commission rate, read per call so a change in Platform Settings reaches these figures. */
-const commissionRate = () => currentSettings().commission_pct / 100;
 
 /** Every money line for one period. All amounts in rupees. */
 export interface EarningsWindow {
@@ -107,6 +108,7 @@ type EarnOrder = {
   refunded: boolean;
   refunded_at: string | null;
   platform_discount: number | null;
+  payout_id: string | null;
 };
 
 type EarnCampaign = {
@@ -130,12 +132,13 @@ const monthKey = (t: number) => {
 };
 
 export async function fetchEarnings(): Promise<EarningsData> {
-  const [ordersRes, adsRes, expensesRes] = await Promise.all([
+  const [ordersRes, adsRes, expensesRes, settledRates] = await Promise.all([
     supabase
       .from('orders')
-      .select('total, status, created_at, delivered_at, refunded, refunded_at, platform_discount'),
+      .select('total, status, created_at, delivered_at, refunded, refunded_at, platform_discount, payout_id'),
     supabase.from('ad_campaigns').select('amount, paid_at, house_ad, status'),
     supabase.from('expenses').select('amount, spent_on'),
+    fetchSettledRates(),
   ]);
 
   const orders = (ordersRes.data ?? []) as EarnOrder[];
@@ -145,7 +148,6 @@ export async function fetchEarnings(): Promise<EarningsData> {
   const expensesUnavailable = isMissingExpensesTable(expensesRes.error);
   const expenses = (expensesRes.data ?? []) as { amount: number; spent_on: string }[];
 
-  const rate = commissionRate();
   const now = new Date();
   const todayStart = startOfDay(now);
   const weekStart = todayStart - 6 * 86400000;
@@ -194,7 +196,9 @@ export async function fetchEarnings(): Promise<EarningsData> {
 
   for (const o of orders) {
     const amt = Number(o.total) || 0;
-    const commission = amt * rate;
+    // Settled orders keep the rate they were paid out at; unsettled ones project
+    // at the live rate. So changing the rate never rewrites already-paid earnings.
+    const commission = amt * orderCommissionRate(o.payout_id, settledRates);
     const delivered = o.status === 'delivered';
 
     if (delivered) {

@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebounced } from '@/hooks/useDebounced';
 import { fetchOrdersAdminPaged } from '@/data/orders';
+import { fetchSettledRate } from '@/data/payouts';
 import { fetchShipment, fetchShipmentEvents } from '@/data/shipments';
 import { CourierTracker } from '@/components/order/CourierTracker';
 import { canSeePlatformMoney } from '@/lib/staffAccess';
@@ -117,6 +118,17 @@ export function OrderDetail({ o, onSetStatus }: { o: OrderWithDetails; onSetStat
   const { data: shipment } = useAsync(() => fetchShipment(o.id).catch(() => null), [o.id]);
   const { data: events } = useAsync(() => fetchShipmentEvents(o.id).catch(() => []), [o.id, shipment?.last_status]);
 
+  // A settled order's fee is shown at the rate it was actually paid out at, not
+  // today's — changing the admin commission must not restate a past order (see
+  // fetchSettledRate). An unsettled order has no payout yet, so it projects at the
+  // live rate. Only fetched when there's a payout to look up.
+  const { data: settledRate } = useAsync(
+    () => (o.payout_id ? fetchSettledRate(o.payout_id) : Promise.resolve(null)),
+    [o.payout_id],
+  );
+  const feeRate = settledRate ?? pct / 100;
+  const feePct = Math.round(feeRate * 100);
+
   return (
     <div style={css('display:flex;flex-direction:column;gap:16px;')}>
       {/* Status timeline */}
@@ -195,7 +207,7 @@ export function OrderDetail({ o, onSetStatus }: { o: OrderWithDetails; onSetStat
             what the PLATFORM earns, which is revenue, so it is admin-only. */}
         <Field label="Order total" value={fmtInr(o.total)} />
         {showMoney && (
-          <Field label={`Platform fee (${pct}%)`} value={<span style={css('color:var(--ag-gold-text);')}>{fmtInr(o.total * (pct / 100))}</span>} />
+          <Field label={`Platform fee (${feePct}%)`} value={<span style={css('color:var(--ag-gold-text);')}>{fmtInr(o.total * feeRate)}</span>} />
         )}
         <Field label="Refund" value={o.refunded ? <StatusPill status="refunded" label="Refunded" /> : 'None'} />
       </div>

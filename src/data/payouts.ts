@@ -62,6 +62,46 @@ export function payoutRate(): number {
   return (Number.isFinite(pct) && pct > 0 ? pct : 10) / 100;
 }
 
+/**
+ * Effective fee rates of recorded payouts, keyed by payout id (commission ÷ gross).
+ *
+ * For pricing a SETTLED order's commission at the rate it was actually settled
+ * at, not today's `commission_pct` — the "lock when paid out" rule. Changing the
+ * admin rate must not retroactively rewrite what the platform already earned on
+ * money it has paid. RLS scopes the rows to the caller: an admin reads every
+ * payout, a seller only their own — exactly the scope each caller needs.
+ *
+ * An order with no `payout_id` is unsettled, so its commission is still a live
+ * projection at `payoutRate()`; only a paid-out order is locked.
+ */
+export async function fetchSettledRates(): Promise<Map<string, number>> {
+  const { data, error } = await supabase.from('payouts').select('id, gross, commission');
+  if (error) throw error;
+  const rates = new Map<string, number>();
+  for (const p of (data ?? []) as { id: string; gross: number | null; commission: number | null }[]) {
+    const gross = Number(p.gross ?? 0);
+    if (gross > 0) rates.set(p.id, Number(p.commission ?? 0) / gross);
+  }
+  return rates;
+}
+
+/** The fee rate one recorded payout was settled at (commission ÷ gross), or null
+ *  if it can't be read — for pricing a single settled order at the rate taken. */
+export async function fetchSettledRate(payoutId: string): Promise<number | null> {
+  const { data } = await supabase.from('payouts').select('gross, commission').eq('id', payoutId).maybeSingle();
+  const row = data as { gross: number | null; commission: number | null } | null;
+  const gross = Number(row?.gross ?? 0);
+  return gross > 0 ? Number(row?.commission ?? 0) / gross : null;
+}
+
+/** The fee rate for one order: the rate its payout was settled at when the order
+ *  has been paid out, otherwise the live rate. (Written out rather than `||` so a
+ *  genuine 0% payout rate is not mistaken for "unsettled".) */
+export function orderCommissionRate(payoutId: string | null | undefined, settled: Map<string, number>): number {
+  if (payoutId && settled.has(payoutId)) return settled.get(payoutId)!;
+  return payoutRate();
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface PayoutSummary {
