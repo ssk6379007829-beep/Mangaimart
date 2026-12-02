@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { fetchBoutiquePrivate } from './boutiques';
+import { currentSettings } from './settings';
 
 /**
  * Seller payouts — what the platform owes each boutique after every deduction.
@@ -8,10 +9,12 @@ import { fetchBoutiquePrivate } from './boutiques';
  * migration 0078, which is the source of truth when money is actually recorded —
  * this module only computes what to *show*):
  *
- *   • The platform take is a flat 10% of goods, already covering the gateway fee
- *     and tax.
+ *   • The platform take is `platform_settings.commission_pct` of goods — the
+ *     one admin-editable rate, covering the gateway fee and tax. It used to be a
+ *     flat 10% hardcoded here and in the settle function; migration 0134 wired
+ *     both to the setting so the admin box actually moves the money.
  *   • Every order is prepaid (migration 0085): the platform holds the money, so
- *     it owes  goods − 10%.
+ *     it owes  goods − commission.
  *   • Offline / walk-in POS sales are the seller's own till — excluded.
  *
  * Cash on delivery was withdrawn platform-wide, so the COD netting this module
@@ -37,7 +40,27 @@ import { fetchBoutiquePrivate } from './boutiques';
  * balance — that is the order that has waited longest, so it is the one the
  * commitment is measured against.
  */
-export const PAYOUT_RATE = 0.1; // commission + gateway + tax, bundled
+/**
+ * The live platform fee, as a fraction of goods — the admin-editable
+ * `platform_settings.commission_pct`, read from the settings cache. This is the
+ * single source of truth, mirrored server-side by `settle_boutique_payout`
+ * (migration 0134): change the admin box and the payout moves with it.
+ *
+ * Only for money NOT yet settled — the outstanding balance and the settle
+ * preview. A payout already recorded was settled at whatever rate was live that
+ * day, so a statement for it derives its rate from the row's own gross and
+ * commission (see `fetchPayoutStatement`), never from this — otherwise an old
+ * 10% statement would stop adding up to the money that actually moved the day
+ * the rate changed.
+ *
+ * Falls back to 10 only if the setting is unreadable (a broken settings row),
+ * matching `daily_digest`/`settle_boutique_payout`; it never means to pay a
+ * seller 100% of goods.
+ */
+export function payoutRate(): number {
+  const pct = currentSettings().commission_pct;
+  return (Number.isFinite(pct) && pct > 0 ? pct : 10) / 100;
+}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -129,7 +152,7 @@ export async function fetchPayoutSummaries(): Promise<PayoutSummary[]> {
 
     s.orders += 1;
     s.prepaidGoods += goods;
-    s.prepaidCommission += round2(goods * PAYOUT_RATE);
+    s.prepaidCommission += round2(goods * payoutRate());
     s.prepaidFees += Number(r.shipping_fee ?? 0);
   }
 
@@ -362,9 +385,11 @@ export async function fetchBoutiquePayouts(boutiqueId: string): Promise<PayoutRe
  * Both consoles ask the same question of the same rows — "which orders is this
  * money for, and what was in them" — so one shape answers it for the admin
  * (before settling) and the seller (after). Every per-order figure is DERIVED
- * here from the stored order, not stored on a line table: the 10% is the one in
- * `PAYOUT_RATE`, and the payout row snapshots only the totals. That keeps the
- * statement honest against a historical payout without a schema for it.
+ * here from the stored order, not stored on a line table: the rate is passed in
+ * (the live `payoutRate()` for a not-yet-settled balance, or a recorded payout's
+ * own gross÷commission for history), and the payout row snapshots only the
+ * totals. That keeps the statement honest against a historical payout — settled
+ * at whatever rate was live that day — without a schema for it.
  *
  * The COD arithmetic below survives the withdrawal of cash on delivery (0085)
  * ON PURPOSE, and is the one place in the app that still does it. This is the
@@ -400,7 +425,7 @@ export interface StatementOrder {
   shippingFee: number;
   codFee: number;
   platformDiscount: number;
-  /** What this single order contributes to the payout. Prepaid: goods − 10%.
+  /** What this single order contributes to the payout. Prepaid: goods − commission.
    *  COD: negative — the seller already holds the cash and owes us the take. */
   net: number;
   items: StatementItem[];
@@ -425,9 +450,9 @@ const STATEMENT_COLS =
   'id, order_number, created_at, delivered_at, total, cod_fee, shipping_fee, platform_discount, payment_method, guest_name, ' +
   'buyer:profiles!orders_buyer_id_fkey(full_name), items:order_items(id, title, price, qty, size, color)';
 
-function toStatementOrder(r: StatementRow): StatementOrder {
+function toStatementOrder(r: StatementRow, rate: number): StatementOrder {
   const goods = Number(r.total);
-  const commission = round2(goods * PAYOUT_RATE);
+  const commission = round2(goods * rate);
   const isCod = r.payment_method === 'COD';
   const shippingFee = Number(r.shipping_fee ?? 0);
   const codFee = Number(r.cod_fee ?? 0);
@@ -484,17 +509,30 @@ export async function fetchSettleableOrders(boutiqueId: string): Promise<Stateme
     .neq('channel', 'offline')
     .order('delivered_at', { ascending: true });
   if (error) throw error;
-  return ((data ?? []) as unknown as StatementRow[]).map(toStatementOrder);
+  // Not yet settled → price the preview at the live rate, the same one the
+  // settle will use the moment the admin taps it.
+  const rate = payoutRate();
+  return ((data ?? []) as unknown as StatementRow[]).map((r) => toStatementOrder(r, rate));
 }
 
 /** The orders one recorded payout covered — the seller's statement for a
  *  credit that has already landed in their bank. */
 export async function fetchPayoutStatement(payoutId: string): Promise<StatementOrder[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select(STATEMENT_COLS)
-    .eq('payout_id', payoutId)
-    .order('delivered_at', { ascending: true });
-  if (error) throw error;
-  return ((data ?? []) as unknown as StatementRow[]).map(toStatementOrder);
+  // The rate this payout was ACTUALLY settled at — read back from its own stored
+  // gross and commission, not today's `commission_pct`. A statement has to total
+  // the money that really moved, and an older payout was settled at a different
+  // rate; deriving it here means an old 10% statement keeps showing 10% and still
+  // reconciles after the live rate drops. (For a prepaid payout gross and
+  // commission are exact; the rare pre-0085 COD-mixed payout is approximate, the
+  // same legacy-approximation zone the COD arithmetic above already lives in.)
+  const [ordersRes, payRes] = await Promise.all([
+    supabase.from('orders').select(STATEMENT_COLS).eq('payout_id', payoutId).order('delivered_at', { ascending: true }),
+    supabase.from('payouts').select('gross, commission').eq('id', payoutId).maybeSingle(),
+  ]);
+  if (ordersRes.error) throw ordersRes.error;
+  const pay = payRes.data as { gross: number | null; commission: number | null } | null;
+  const gross = Number(pay?.gross ?? 0);
+  const commission = Number(pay?.commission ?? 0);
+  const rate = gross > 0 ? commission / gross : payoutRate();
+  return ((ordersRes.data ?? []) as unknown as StatementRow[]).map((r) => toStatementOrder(r, rate));
 }

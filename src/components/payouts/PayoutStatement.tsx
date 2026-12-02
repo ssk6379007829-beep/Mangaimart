@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { css } from '@/lib/css';
 import { fmtInr } from '@/lib/tokens';
-import { PAYOUT_RATE, type StatementOrder } from '@/data/payouts';
+import { payoutRate, type StatementOrder } from '@/data/payouts';
 
 /**
  * The order-by-order payout statement, shared by both consoles.
@@ -23,7 +23,6 @@ import { PAYOUT_RATE, type StatementOrder } from '@/data/payouts';
  * NEGATIVE against a payout that is otherwise money arriving.
  */
 
-const RATE_PCT = Math.round(PAYOUT_RATE * 100);
 const MUTED = 'var(--ag-muted)';
 
 const shortDate = (iso: string | null) =>
@@ -51,6 +50,12 @@ export function PayoutStatement({
 
   const goods = orders.reduce((s, o) => s + o.goods, 0);
   const commission = orders.reduce((s, o) => s + o.commission, 0);
+  // The fee rate THIS statement was charged at, read back from its own numbers so
+  // a historical 10% statement and a current 6% one each label themselves right —
+  // every order in one statement shares a rate, so the ratio of the totals is it.
+  // The live rate is only the fallback for an empty statement, which never renders
+  // the label anyway.
+  const ratePct = goods > 0 ? Math.round((commission / goods) * 100) : Math.round(payoutRate() * 100);
   const codRecovery = orders.filter((o) => o.isCod).reduce((s, o) => s + o.shippingFee + o.codFee, 0);
   const coupons = orders.filter((o) => o.isCod).reduce((s, o) => s + o.platformDiscount, 0);
   const net = orders.reduce((s, o) => s + o.net, 0);
@@ -124,7 +129,7 @@ export function PayoutStatement({
                 {/* How the order total became this line's contribution. */}
                 <div style={css('border-top:1px solid var(--ag-border-soft);margin-top:9px;padding-top:9px;display:flex;flex-direction:column;gap:5px;')}>
                   <Line label="Order value" value={fmtInr(o.goods)} />
-                  <Line label={`Platform fee (${RATE_PCT}%)`} value={`− ${fmtInr(o.commission)}`} tone="bad" />
+                  <Line label={`Platform fee (${ratePct}%)`} value={`− ${fmtInr(o.commission)}`} tone="bad" />
                   {o.isCod && (o.shippingFee > 0 || o.codFee > 0) && (
                     <Line
                       label="Delivery / COD fees you collected"
@@ -152,7 +157,7 @@ export function PayoutStatement({
       {/* The same arithmetic, totalled — the figure that must match the bank. */}
       <div style={css('background:var(--ag-surface-2);border:1px solid var(--ag-border-soft);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column;gap:6px;')}>
         <Line label={`Order value · ${orders.length} order${orders.length === 1 ? '' : 's'}`} value={fmtInr(goods)} />
-        <Line label={`Platform fee (${RATE_PCT}%)`} value={`− ${fmtInr(commission)}`} tone="bad" />
+        <Line label={`Platform fee (${ratePct}%)`} value={`− ${fmtInr(commission)}`} tone="bad" />
         {codRecovery > 0 && <Line label="Delivery / COD fees on cash orders" value={`− ${fmtInr(codRecovery)}`} tone="bad" />}
         {coupons > 0 && <Line label="Platform coupons refunded to you" value={`+ ${fmtInr(coupons)}`} tone="good" />}
         <div style={css('border-top:1px solid var(--ag-border-soft);margin-top:3px;padding-top:8px;')}>

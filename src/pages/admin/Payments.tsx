@@ -6,7 +6,7 @@ import { useAsync } from '@/hooks/useAsync';
 import {
   fetchPayoutSummaries, fetchPayoutHistory, fetchPayoutDestinations, settlePayout,
   fetchSettleableOrders, payoutClock,
-  PAYOUT_RATE, type PayoutSummary, type PayoutDestination, type StatementOrder, type PayoutRecord,
+  type PayoutSummary, type PayoutDestination, type StatementOrder, type PayoutRecord,
 } from '@/data/payouts';
 import { fetchSettings } from '@/data/settings';
 import { PayoutStatement } from '@/components/payouts/PayoutStatement';
@@ -22,7 +22,6 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 /** Signed money: keeps a real minus for the "seller owes us" case. */
 const money = (n: number) => (n < -0.005 ? '−' : '') + fmtInr(Math.abs(n));
-const RATE_PCT = Math.round(PAYOUT_RATE * 100);
 
 /**
  * A bank reference is required before money OUT can be marked paid: with
@@ -55,6 +54,10 @@ export function Payments() {
   // overdue.
   const { data: settings } = useAsync(() => fetchSettings(), []);
   const slaHours = settings?.payout_sla_hours ?? 8;
+  // The live platform fee, driving both the unsettled figures and their label —
+  // the same `commission_pct` the settle now nets at (migration 0134). Falls back
+  // to 10 only if settings are unreadable, matching payoutRate().
+  const ratePct = Math.round(settings?.commission_pct ?? 10);
   const now = useMinuteTick();
 
   const [search, setSearch] = useSeededSearch();
@@ -337,7 +340,7 @@ export function Payments() {
           sub={overdue.length > 0 ? `${overdue.length} seller${overdue.length === 1 ? '' : 's'} waiting` : 'all on time'}
         />
         <StatCard label="Held — not delivered" value={fmtInr(heldValue)} icon="pause_circle" tint="var(--ag-info-bg)" ic="var(--ag-info-text)" sub={`${heldOrders} paid order${heldOrders === 1 ? '' : 's'}`} />
-        <StatCard label={`Platform fee (${RATE_PCT}% incl. gateway + tax)`} value={fmtInr(unsettledCommission)} icon="percent" tint="var(--ag-warn-bg)" ic="var(--ag-warn-text)" sub="unsettled" />
+        <StatCard label={`Platform fee (${ratePct}% incl. gateway + tax)`} value={fmtInr(unsettledCommission)} icon="percent" tint="var(--ag-warn-bg)" ic="var(--ag-warn-text)" sub="unsettled" />
       </div>
 
       {/* Overdue is the only thing on this page with a deadline attached, so it
@@ -496,7 +499,7 @@ export function Payments() {
             <div style={css('background:var(--ag-surface);border-radius:16px;padding:6px 16px;box-shadow:0 12px 30px -24px rgba(107,20,54,.6);')}>
               <Field label="Settleable orders" value={selected.orders} />
               <Field label="Sales" value={fmtInr(selected.prepaidGoods)} />
-              <Field label={`Platform fee (${RATE_PCT}%)`} value={`− ${fmtInr(selected.prepaidCommission)}`} />
+              <Field label={`Platform fee (${ratePct}%)`} value={`− ${fmtInr(selected.prepaidCommission)}`} />
               <Field label="Payout" value={<span style={css('color:var(--ag-good-text);')}>{fmtInr(selected.prepaidPayout)}</span>} />
             </div>
 

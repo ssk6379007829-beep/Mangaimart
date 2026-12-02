@@ -35,7 +35,6 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const RATE_PCT = 10;
 const BRAND = 'MangaiMart';
 const APP_URL = (Deno.env.get('APP_URL') ?? 'https://mangaimart.com').replace(/\/$/, '');
 
@@ -109,10 +108,15 @@ type OrderRow = {
  * shared because that module is browser TypeScript importing the Supabase
  * browser client; the arithmetic is four lines and the alternative is a shared
  * package for it. If the commission model changes, both change.
+ *
+ * `rate` is the fraction this payout was actually settled at — derived by the
+ * caller from the payout row's own gross and commission — not today's
+ * `commission_pct`. An email about an older payout must total the money that
+ * really moved, so it keeps that payout's rate even after the live rate changes.
  */
-function lineFor(o: OrderRow) {
+function lineFor(o: OrderRow, rate: number) {
   const goods = Number(o.total);
-  const commission = Math.round(goods * (RATE_PCT / 100) * 100) / 100;
+  const commission = Math.round(goods * rate * 100) / 100;
   const isCod = o.payment_method === 'COD';
   const fees = Number(o.shipping_fee ?? 0) + Number(o.cod_fee ?? 0);
   const discount = Number(o.platform_discount ?? 0);
@@ -126,9 +130,9 @@ function lineFor(o: OrderRow) {
   };
 }
 
-function statementHtml(orders: OrderRow[]) {
+function statementHtml(orders: OrderRow[], rate: number) {
   const rows = orders.map((o) => {
-    const l = lineFor(o);
+    const l = lineFor(o, rate);
     const items = (o.order_items ?? [])
       .map((i) => `${esc(i.title)}${i.size || i.color ? ` (${esc([i.size, i.color].filter(Boolean).join(' / '))})` : ''} × ${i.qty}`)
       .join('<br />');
@@ -244,6 +248,10 @@ Deno.serve(async (req) => {
 
   const amount = Number(payout.amount);
   const owed = amount < 0;
+  // The rate THIS payout was settled at, read from its own numbers — not today's
+  // commission_pct — so the statement reconciles even after the live rate changes.
+  const rate = Number(payout.gross) > 0 ? Number(payout.commission) / Number(payout.gross) : 0.1;
+  const ratePct = Math.round(rate * 100);
   const acct = String(boutique?.bank_account_number ?? '');
   const masked = acct ? `A/c ••${acct.slice(-4)}` : 'your registered account';
 
@@ -251,7 +259,7 @@ Deno.serve(async (req) => {
     ${[
       ['Delivered orders settled', String(payout.orders_count)],
       ['Order value', inr(payout.gross)],
-      [`Platform fee (${RATE_PCT}%)`, '− ' + inr(payout.commission)],
+      [`Platform fee (${ratePct}%)`, '− ' + inr(payout.commission)],
       ...(Number(payout.cod_adjustment) !== 0
         ? [['COD cash you hold, netted off', '− ' + inr(payout.cod_adjustment)]]
         : []),
@@ -272,7 +280,7 @@ Deno.serve(async (req) => {
     bodyHtml:
       summary +
       `<div style="margin:20px 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#241019;">Order by order</div>` +
-      statementHtml((orders ?? []) as OrderRow[]),
+      statementHtml((orders ?? []) as OrderRow[], rate),
     ctaLabel: 'Open Earnings',
     ctaHref: `${APP_URL}/seller/earnings`,
     footerNote: 'Amounts are calculated from the delivered orders listed above. If a figure looks wrong, reply to this email with the order number and we will check it.',

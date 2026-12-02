@@ -7,7 +7,6 @@ import { useShop } from '@/state/ShopContext';
 import { TONES, fmt } from '@/data/demo';
 import { useAsync } from '@/hooks/useAsync';
 import { fetchOrder, updateOrderStatus, cancelOrder, resolveCancellation } from '@/data/orders';
-import { PAYOUT_RATE } from '@/data/payouts';
 import type { OrderStatus } from '@/data/types';
 import { toOrderView } from '@/lib/orderView';
 import { useMyBoutique } from '@/hooks/useMyBoutique';
@@ -58,14 +57,11 @@ export function OrderDetail() {
   const { showToast } = useShop();
 
   const { boutique } = useMyBoutique();
-  const { payout_sla_hours: slaHours } = useSettings();
-  // The per-order "You receive" figure must equal what settlement ACTUALLY pays,
-  // which is a flat 10% (`PAYOUT_RATE`, mirrored by `settle_boutique_payout` in
-  // migration 0078a) — NOT the admin-editable `commission_pct`. Reading the live
-  // setting here showed the seller a payout that would diverge from the money they
-  // actually receive the moment commission was edited, since neither the payout
-  // nor the statement honour that setting. See src/data/payouts.ts.
-  const commissionPct = PAYOUT_RATE * 100;
+  const { payout_sla_hours: slaHours, commission_pct: commissionPct } = useSettings();
+  // The per-order "You receive" figure reads the live `commission_pct`, which is
+  // now exactly what settlement nets at — migration 0134 wired `settle_boutique_payout`
+  // and src/data/payouts.ts to the same admin setting, so this no longer diverges
+  // from the money the seller actually receives when the rate is edited.
   const orderId = decodeURIComponent(id ?? '');
   const { data: row, loading, error, reload } = useAsync(() => (orderId ? fetchOrder(orderId) : Promise.resolve(null)), [orderId]);
   const [confirmReject, setConfirmReject] = useState(false);
