@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { css } from '@/lib/css';
-import { imageUrl } from '@/lib/imageUrl';
+import { imageUrl, QUALITY_DETAIL } from '@/lib/imageUrl';
 import { timeAgo } from '@/lib/timeAgo';
 import { useAuth } from '@/auth/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
@@ -40,6 +40,31 @@ export function ProductReviews({ productId, boutiqueId }: { productId: string; b
   const [uploadingCount, setUploadingCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const MAX_REVIEW_IMAGES = 4;
+
+  // Full-screen photo viewer. Tapping a review thumbnail used to open the raw
+  // upload (3072×4096) in a new browser tab — on a phone that lands you on a
+  // giant image zoomed in with no app chrome. Instead we show it fit-to-screen
+  // in an in-app lightbox, with swipe/next between a review's photos.
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const closeLightbox = () => setLightbox(null);
+  const stepLightbox = (dir: number) =>
+    setLightbox((lb) => (lb ? { ...lb, index: (lb.index + dir + lb.images.length) % lb.images.length } : lb));
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowRight') stepLightbox(1);
+      else if (e.key === 'ArrowLeft') stepLightbox(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [lightbox]);
 
   const signedIn = !!session;
   const buyerId = session?.user?.id ?? '';
@@ -285,12 +310,18 @@ export function ProductReviews({ productId, boutiqueId }: { productId: string; b
               {rv.body && <div style={css('color:var(--ag-ink-2);font-size:13.5px;line-height:1.6;margin-top:10px;')}>{rv.body}</div>}
               {rv.images?.length > 0 && (
                 <div style={css('display:flex;gap:8px;margin-top:11px;flex-wrap:wrap;')}>
-                  {rv.images.map((src) => (
-                    <a key={src} href={src} target="_blank" rel="noreferrer noopener" style={css('display:block;width:64px;height:64px;border-radius:11px;overflow:hidden;flex:none;')}>
-                      {/* The link still points at the full upload — only the
-                          64px thumbnail is downscaled. */}
+                  {rv.images.map((src, i) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setLightbox({ images: rv.images, index: i })}
+                      aria-label="View photo full size"
+                      style={css('display:block;width:64px;height:64px;padding:0;border:none;border-radius:11px;overflow:hidden;flex:none;cursor:zoom-in;background:var(--ag-surface-2);')}
+                    >
+                      {/* Opens the in-app viewer (fit-to-screen) rather than the
+                          raw upload; only the 64px thumbnail is downscaled. */}
                       <img src={imageUrl(src, 192)} alt="Photo from a buyer's review" width={64} height={64} loading="lazy" decoding="async" style={css('width:100%;height:100%;object-fit:cover;display:block;')} />
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}
@@ -307,6 +338,56 @@ export function ProductReviews({ productId, boutiqueId }: { productId: string; b
             </div>
           );
         })
+      )}
+
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Review photo"
+          onClick={closeLightbox}
+          style={css('position:fixed;inset:0;z-index:90;background:rgba(20,8,14,.88);display:flex;align-items:center;justify-content:center;padding:16px;')}
+        >
+          <img
+            src={imageUrl(lightbox.images[lightbox.index], 1280, QUALITY_DETAIL)}
+            alt="Photo from a buyer's review"
+            onClick={(e) => e.stopPropagation()}
+            style={css('max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:8px;')}
+          />
+
+          <button
+            type="button"
+            onClick={closeLightbox}
+            aria-label="Close"
+            style={css("position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:14px;width:40px;height:40px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Outlined';font-size:24px;")}
+          >
+            close
+          </button>
+
+          {lightbox.images.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); stepLightbox(-1); }}
+                aria-label="Previous photo"
+                style={css("position:absolute;left:10px;top:50%;transform:translateY(-50%);width:42px;height:42px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Outlined';font-size:26px;")}
+              >
+                chevron_left
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); stepLightbox(1); }}
+                aria-label="Next photo"
+                style={css("position:absolute;right:10px;top:50%;transform:translateY(-50%);width:42px;height:42px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Outlined';font-size:26px;")}
+              >
+                chevron_right
+              </button>
+              <div style={css('position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);left:0;right:0;text-align:center;color:#fff;font-size:12px;font-weight:700;letter-spacing:.5px;')}>
+                {lightbox.index + 1} / {lightbox.images.length}
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
   );
