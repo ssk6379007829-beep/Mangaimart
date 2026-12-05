@@ -108,8 +108,13 @@ export function AddressSheet({
         showToast("Got your location but couldn't read a usable address — please type it in", 'warning');
         return;
       }
+      // Be honest: GPS gives the nearby AREA + pincode, not the exact cross/door —
+      // especially on a laptop, which locates by Wi-Fi. Ask the buyer to correct
+      // the street and add the door, rather than implying it's their full address.
       showToast(
-        gotPin ? 'Location filled in — add your door number' : 'Area filled in — add your door number and pincode',
+        gotPin
+          ? 'Area & pincode filled — check the street and add your door number'
+          : 'Nearby area filled — correct the street, add your door number & pincode',
         'info',
       );
     } finally {
@@ -169,6 +174,9 @@ export function AddressSheet({
           <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:20px;")}>{locating ? 'progress_activity' : 'my_location'}</span>
           {locating ? 'Locating…' : 'Use my current location'}
         </button>
+        <span style={css('display:block;margin-top:7px;font-size:11px;font-weight:600;color:var(--ag-muted);line-height:1.5;text-align:center;')}>
+          Fills your area &amp; pincode — most accurate on a phone. Edit the street to your exact address and add the door number.
+        </span>
 
         {/* Blocked permission can't be re-prompted by the site — the browser
             forbids it — so tell the buyer exactly how to turn it back on. */}

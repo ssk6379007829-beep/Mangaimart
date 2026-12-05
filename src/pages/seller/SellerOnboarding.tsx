@@ -78,7 +78,7 @@ const ALL_STEPS = [ACCOUNT_STEP, ...STEPS];
 
 const CATEGORIES = [
   'Sarees', 'Kurtis & Salwar', 'Bridal Wear', 'Lehengas & Gowns',
-  'Kids Wear', 'Menswear', 'Accessories', 'Tailoring & Custom',
+  'Kids Wear', 'Accessories', 'Tailoring & Custom',
 ] as const;
 
 /**
