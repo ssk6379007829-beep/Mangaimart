@@ -83,6 +83,21 @@ export async function describeCoords(lat: number, lon: number): Promise<PlaceAtC
   }
 }
 
+/**
+ * "Use my current location" for the buyer address form: ask the browser for GPS,
+ * then describe where that is as structured fields the form can pre-fill (area,
+ * city, state, pincode). Resolves null when the buyer denies permission, GPS is
+ * unavailable, or the reverse-geocode fails — the caller treats that as "couldn't
+ * locate you, type it in" rather than an error. Unlike the seller shop-pin, this
+ * is right to offer here: the buyer confirms and edits every field before saving,
+ * so a Wi-Fi-level fix that lands a street off is corrected, not silently stored.
+ */
+export async function locateBuyerAddress(): Promise<PlaceAtCoords | null> {
+  const pos = await currentPosition();
+  if (!pos) return null;
+  return describeCoords(pos.coords.latitude, pos.coords.longitude);
+}
+
 /** The same thing as a display label, for the visitor-location banner. */
 async function reverseGeocode(lat: number, lon: number): Promise<string> {
   const p = await describeCoords(lat, lon);

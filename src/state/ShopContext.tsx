@@ -10,6 +10,20 @@ import { fetchActiveCoupons, type CouponRow } from '@/data/coupons';
 import { useCatalog } from '@/state/CatalogContext';
 import { useAuth } from '@/auth/AuthContext';
 import { EMPTY_GUEST, readGuest, writeGuest, hasContactDetails, readGuestOwner, writeGuestOwner, markGuestEntered, guestEnteredThisSession, clearGuestEntered } from '@/lib/buyerDetails';
+import {
+  readAddresses,
+  writeAddresses,
+  clearAddresses,
+  normaliseDefault,
+  defaultAddress,
+  markAddressesEntered,
+  addressesEnteredThisSession,
+  clearAddressesEntered,
+  newAddressId,
+  addressKey,
+  type SavedAddress,
+} from '@/lib/addressBook';
+import { syncAddresses, upsertAddress, deleteAddress as dbDeleteAddress, setDefaultAddress as dbSetDefaultAddress } from '@/data/buyerAddresses';
 import { syncAccount } from '@/lib/accountSync';
 import { updateMyProfile, type ProfilePatch } from '@/data/profiles';
 import { addOrders, type PlacedOrder, type PlacedOrderItem } from '@/lib/orderHistory';
@@ -172,6 +186,24 @@ type ShopValue = {
   /** True once the buyer has saved a valid name + phone. */
   hasBuyerDetails: boolean;
 
+  /**
+   * The buyer's saved delivery addresses (migration 0134) — their address BOOK.
+   * Kept in localStorage for a guest and synced to the account on sign-in
+   * (`@/lib/addressBook`, `@/data/buyerAddresses`). Picking one copies its fields
+   * into `guest`, so checkout and the order path are unchanged.
+   */
+  addresses: SavedAddress[];
+  /** The address currently chosen for checkout, or null before one is picked. */
+  selectedAddressId: string | null;
+  /** Use this saved address for checkout — copies it into `guest`. */
+  selectAddress: (id: string) => void;
+  /** Add a new address, or overwrite the one whose id matches. */
+  saveAddress: (addr: SavedAddress) => void;
+  /** Remove a saved address; the default falls back to another. */
+  removeAddress: (id: string) => void;
+  /** Make one address the default checkout address. */
+  setAddressDefault: (id: string) => void;
+
   lastOrderId: string;
   /**
    * Creates the real prepaid order(s) server-side (one per boutique) and returns
@@ -238,6 +270,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [resolvedExtras, setResolvedExtras] = useState<CouponRow[]>([]);
   const [payMethod, setPayMethod] = useState(PAY_METHODS[0].key);
   const [guest, setGuestState] = useState<Guest>(() => readGuest());
+  // The saved address book, seeded from localStorage for a guest and reconciled
+  // with the account on sign-in (effect below). `selectedAddressId` is which one
+  // checkout is using; null until the buyer (or the default-selection effect)
+  // picks one.
+  const [addresses, setAddresses] = useState<SavedAddress[]>(() => readAddresses());
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   // Empty until this session actually places an order — the confirmation screen
   // uses it to tell a real completion apart from someone landing on the URL.
   const [lastOrderId, setLastOrderId] = useState('');
@@ -263,6 +301,25 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     buyerIdRef.current = session?.user?.id ?? null;
   }, [session]);
+
+  // The id of a REAL account (not an anonymous chat identity), or null. The
+  // address book is only persisted to the DB for a real account — an anonymous
+  // session is throwaway, exactly as the profile sync treats it.
+  const realUidRef = useRef<string | null>(
+    session?.user && !session.user.is_anonymous ? session.user.id : null,
+  );
+  useEffect(() => {
+    realUidRef.current = session?.user && !session.user.is_anonymous ? session.user.id : null;
+  }, [session]);
+
+  // Current address book, for the stable mutators/handlers that need to read it
+  // without being re-created on every change.
+  const addressesRef = useRef<SavedAddress[]>(addresses);
+  useEffect(() => { addressesRef.current = addresses; }, [addresses]);
+  // Latest guest details, read by the default-selection effect without making it
+  // re-run on every keystroke.
+  const guestRef = useRef<Guest>(guest);
+  useEffect(() => { guestRef.current = guest; }, [guest]);
 
   // Run an account write-through, fire-and-forget. Local state is already
   // updated optimistically; a failure only surfaces a toast (the change is kept
@@ -811,9 +868,162 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     // inheriting the last account's claim or its "entered" state.
     writeGuestOwner(null);
     clearGuestEntered();
+    // The address book is the same person's PII; clear it alongside so the next
+    // person on a shared device starts with no saved addresses either.
+    setAddresses([]);
+    setSelectedAddressId(null);
+    clearAddresses();
+    clearAddressesEntered();
   }, []);
 
   const hasBuyerDetails = useMemo(() => hasContactDetails(guest), [guest]);
+
+  // ── Address book mutators ──────────────────────────────────────────────────
+  // Local state is updated optimistically; for a real account the change is
+  // written through to `buyer_addresses` fire-and-forget (pushToAccount), for a
+  // guest it is mirrored to localStorage. A guest who edits the book this session
+  // has "entered" it, so it migrates up on their next sign-in but a previous
+  // person's stale book on a shared device does not (see the sync effect).
+
+  // Choosing an address is just setting which id is current; the effect below
+  // mirrors it into the single `guest` object every downstream path reads
+  // (pricing, delivery-zone lookup, place-order, profile write-through).
+  const selectAddress = useCallback((id: string) => {
+    if (addressesRef.current.some((x) => x.id === id)) setSelectedAddressId(id);
+  }, []);
+
+  const saveAddress = useCallback((addr: SavedAddress) => {
+    markAddressesEntered();
+    setAddresses((list) => {
+      const exists = list.some((a) => a.id === addr.id);
+      // A new address asked to be default, OR the very first one saved, becomes
+      // the default and demotes the rest; an edit that didn't touch the flag
+      // leaves the current default alone.
+      const beDefault = addr.isDefault || !exists && list.length === 0;
+      const merged = exists
+        ? list.map((a) => (a.id === addr.id ? { ...addr, isDefault: beDefault } : (beDefault ? { ...a, isDefault: false } : a)))
+        : [...(beDefault ? list.map((a) => ({ ...a, isDefault: false })) : list), { ...addr, isDefault: beDefault }];
+      const norm = normaliseDefault(merged);
+      const saved = norm.find((a) => a.id === addr.id);
+      if (!realUidRef.current) writeAddresses(norm);
+      else if (saved) pushToAccount(() => upsertAddress(realUidRef.current!, saved));
+      return norm;
+    });
+    // Picking "save" on a new address also makes it the one checkout uses.
+    setSelectedAddressId(addr.id);
+  }, [pushToAccount]);
+
+  const removeAddress = useCallback((id: string) => {
+    setAddresses((list) => {
+      const removed = list.find((a) => a.id === id);
+      const norm = normaliseDefault(list.filter((a) => a.id !== id));
+      const uid = realUidRef.current;
+      if (!uid) writeAddresses(norm);
+      else {
+        pushToAccount(async () => {
+          await dbDeleteAddress(uid, id);
+          // If the one removed was the default, another was promoted locally —
+          // persist that promotion so the account agrees.
+          const promoted = removed?.isDefault ? norm.find((a) => a.isDefault) : null;
+          if (promoted) await dbSetDefaultAddress(uid, promoted.id);
+        });
+      }
+      return norm;
+    });
+    setSelectedAddressId((cur) => (cur === id ? null : cur));
+  }, [pushToAccount]);
+
+  const setAddressDefault = useCallback((id: string) => {
+    setAddresses((list) => {
+      const norm = normaliseDefault(list.map((a) => ({ ...a, isDefault: a.id === id })));
+      if (!realUidRef.current) writeAddresses(norm);
+      else pushToAccount(() => dbSetDefaultAddress(realUidRef.current!, id));
+      return norm;
+    });
+  }, [pushToAccount]);
+
+  // Guest durability: mirror the book to localStorage while browsing without an
+  // account. When signed in the account is the source of truth (write-through
+  // above), so skip local writes to avoid leaving one account's addresses on the
+  // device. Guarded by `realUidRef` so an anonymous chat session counts as a guest.
+  const realUid = session?.user && !session.user.is_anonymous ? session.user.id : null;
+  useEffect(() => { if (!realUid) writeAddresses(addresses); }, [addresses, realUid]);
+
+  // Keep a sensible address selected for checkout. A deliberate pick stands; when
+  // nothing valid is chosen, prefer the one matching the buyer's current details
+  // (so a restored last-used address stays selected), else the default/first.
+  useEffect(() => {
+    if (addresses.length === 0) { setSelectedAddressId(null); return; }
+    setSelectedAddressId((cur) => {
+      if (cur && addresses.some((a) => a.id === cur)) return cur;
+      const g = guestRef.current;
+      const match = g.address.trim() ? addresses.find((a) => addressKey(a) === addressKey(g)) : undefined;
+      return (match ?? defaultAddress(addresses))?.id ?? null;
+    });
+  }, [addresses]);
+
+  // The selected address IS the delivery address: mirror its fields into `guest`
+  // so checkout validation, totals and the order payload all follow the picker.
+  // Written straight to state (not through `setGuest`), because choosing a saved
+  // address is not the guest typing new details — so it is never counted as
+  // "entered this session" and migrated onto another account. No-ops when the
+  // fields already match, so it cannot loop.
+  useEffect(() => {
+    if (!selectedAddressId) return;
+    const a = addresses.find((x) => x.id === selectedAddressId);
+    if (!a) return;
+    setGuestState((g) => {
+      if (g.name === a.name && g.phone === a.phone && g.address === a.address && g.city === a.city && g.pincode === a.pincode) return g;
+      const next: Guest = { name: a.name, phone: a.phone, address: a.address, city: a.city, pincode: a.pincode };
+      writeGuest(next);
+      return next;
+    });
+  }, [selectedAddressId, addresses]);
+
+  /**
+   * Reconcile the local address book with the account on sign-in, and clear it on
+   * logout — the address sibling of the collections and profile syncs.
+   *
+   * On sign-in the account is the source of truth; the local book merges up ONLY
+   * when it can be trusted to belong to the person signing in (stamped with this
+   * account, or edited on the keyboard this session), so a previous person's book
+   * on a shared device is dropped rather than written onto the new account. On a
+   * real logout the in-memory + local book is wiped. Fault-tolerant: a DB hiccup
+   * or a not-yet-applied migration 0134 leaves the local book exactly as it is.
+   */
+  const addressSyncedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const u = session?.user;
+    const uid = u && !u.is_anonymous ? u.id : null;
+    if (!uid) {
+      if (addressSyncedRef.current) {
+        addressSyncedRef.current = null;
+        setAddresses([]);
+        setSelectedAddressId(null);
+        clearAddresses();
+        clearAddressesEntered();
+      }
+      return;
+    }
+    if (addressSyncedRef.current === uid) return;
+    addressSyncedRef.current = uid;
+
+    const trusted = readGuestOwner() === uid || addressesEnteredThisSession();
+    const localForSync = trusted ? readAddresses() : [];
+    if (!trusted) clearAddresses();
+
+    let active = true;
+    void syncAddresses(uid, localForSync)
+      .then((list) => {
+        if (!active) return;
+        setAddresses(normaliseDefault(list));
+        clearAddresses(); // the account holds it now
+        clearAddressesEntered();
+      })
+      .catch(() => { /* offline / RLS lag / migration pending — keep local book */ });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]);
 
   /**
    * Pull the buyer's saved delivery details off their account on sign-in, so the
@@ -1003,6 +1213,29 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (Object.keys(patch).length > 0) void updateMyProfile(buyerUid, patch).catch(() => { /* saved locally anyway */ });
     }
 
+    // Remember this delivery address in the buyer's book (migration 0134) so next
+    // time they pick it rather than retype it — the same way Flipkart saves the
+    // place you shipped to. Only when an identical one isn't already saved, and
+    // only a complete address. Works for a guest too (localStorage). Best-effort:
+    // remembering an address must never fail an order that already succeeded.
+    try {
+      if (guest.name.trim() && guest.phone.trim() && guest.address.trim() && guest.city.trim() && guest.pincode.trim()) {
+        const key = addressKey(guest);
+        if (!addressesRef.current.some((a) => addressKey(a) === key)) {
+          saveAddress({
+            id: newAddressId(),
+            label: 'Home',
+            name: guest.name.trim(),
+            phone: guest.phone.trim(),
+            address: guest.address.trim(),
+            city: guest.city.trim(),
+            pincode: guest.pincode.trim(),
+            isDefault: addressesRef.current.length === 0,
+          });
+        }
+      }
+    } catch { /* never let remembering an address disturb a placed order */ }
+
     // This order is on record, so its payment is no longer at risk.
     clearPendingPayment();
 
@@ -1015,7 +1248,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setLastOrderId(oid);
     showToast('Order placed successfully');
     return oid;
-  }, [guest, boutiques, productById, showToast, clearCart]);
+  }, [guest, boutiques, productById, showToast, clearCart, saveAddress]);
 
   const placeOrder = useCallback(async (payment: PaymentInfo): Promise<string> => {
     // The server prices the order from the product ids, so the browser only
@@ -1060,6 +1293,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     orderItems,
     payMethod, setPayMethod,
     guest, setGuest, clearGuest, hasBuyerDetails,
+    addresses, selectedAddressId, selectAddress, saveAddress, removeAddress, setAddressDefault,
     lastOrderId, placeOrder, retryPendingPayment,
     toast, showToast,
     sellModal,

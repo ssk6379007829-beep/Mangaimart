@@ -6,6 +6,7 @@ import { useShop } from '@/state/ShopContext';
 import { useAuth } from '@/auth/AuthContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { ProfileEditSheet } from '@/components/buyer/ProfileEditSheet';
+import { AddressBook } from '@/components/buyer/AddressBook';
 import { AccountSheet } from '@/components/buyer/AccountSheet';
 import { readOrders } from '@/lib/orderHistory';
 import { syncAccount } from '@/lib/accountSync';
@@ -20,9 +21,10 @@ function prettifyName(local: string): string {
 export function Profile() {
   usePageMeta({ title: 'My account', description: 'Your MangaiMart profile, orders, saved pieces and delivery details.' });
   const navigate = useNavigate();
-  const { openSellModal, showToast, guest, setGuest, clearGuest, hasBuyerDetails, wishlist, cartCount } = useShop();
+  const { openSellModal, showToast, guest, setGuest, clearGuest, hasBuyerDetails, wishlist, cartCount, addresses } = useShop();
   const { session, signOut, loading: authLoading } = useAuth();
   const [editing, setEditing] = useState(false);
+  const [managingAddr, setManagingAddr] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -121,7 +123,7 @@ export function Profile() {
     { label: 'Wishlist', sub: wishCount ? `${wishCount} ${wishCount === 1 ? 'piece' : 'pieces'} saved` : 'Pieces you saved', icon: 'favorite', go: () => navigate('/wishlist') },
     { label: 'Messages', sub: 'Chats with boutiques', icon: 'chat', go: () => navigate('/messages') },
     { label: 'Coupons & Offers', sub: 'Deals ready to use', icon: 'confirmation_number', go: () => navigate('/coupons') },
-    { label: 'Delivery Address', sub: guest.address || 'Add where we ship', icon: 'location_on', go: () => setEditing(true) },
+    { label: 'Delivery Addresses', sub: addresses.length ? `${addresses.length} saved · tap to manage` : 'Add where we ship', icon: 'location_on', go: () => setManagingAddr(true) },
   ];
 
   /**
@@ -305,6 +307,32 @@ export function Profile() {
           onClose={() => setEditing(false)}
           onSaved={(patch) => { if (signedIn) void doSync(patch); }}
         />
+      )}
+      {managingAddr && (
+        <div
+          onClick={() => setManagingAddr(false)}
+          style={css('position:fixed;inset:0;z-index:220;background:rgba(40,10,22,.5);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto;')}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={css('width:100%;max-width:520px;margin:auto;background:var(--ag-surface);border-radius:28px;padding:24px 22px 26px;box-shadow:0 30px 80px -30px rgba(107,20,54,.6);')}
+          >
+            <div style={css('display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;')}>
+              <div>
+                <div style={css("font-family:var(--ag-display);font-weight:700;font-size:22px;line-height:1.1;")}>Delivery addresses</div>
+                <div style={css('color:var(--ag-muted);font-size:12.5px;margin-top:3px;')}>Saved places we can ship to</div>
+              </div>
+              <button
+                onClick={() => setManagingAddr(false)}
+                aria-label="Close"
+                style={css('width:40px;height:40px;flex:none;border:none;background:var(--ag-surface-2);border-radius:12px;color:var(--ag-ink-2);cursor:pointer;display:flex;align-items:center;justify-content:center;')}
+              >
+                <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:22px;")}>close</span>
+              </button>
+            </div>
+            <AddressBook />
+          </div>
+        </div>
       )}
       {accountOpen && <AccountSheet onDone={onSignedIn} onClose={() => setAccountOpen(false)} />}
     </div>

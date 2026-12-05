@@ -9,10 +9,11 @@ import { nameOk, phoneOk, pincodeOk } from '@/lib/buyerDetails';
 import { joinAddressParts, pickupAddressIssue, splitAddressParts } from '@/lib/shiprocketAddress';
 import { fmt } from '@/data/demo';
 import { deliveryEtaLabel, shopFulfilment } from '@/lib/fulfilment';
+import { AddressBook } from '@/components/buyer/AddressBook';
 
 export function Checkout() {
   const navigate = useNavigate();
-  const { cart, subtotal, discount, shipFee, total, guest, setGuest, showToast, undeliverable, buyerPlace } = useShop();
+  const { cart, subtotal, discount, shipFee, total, guest, setGuest, showToast, undeliverable, buyerPlace, addresses } = useShop();
   const { productById, boutiques } = useCatalog();
   const [touched, setTouched] = useState(false);
   usePageMeta({ title: 'Checkout', description: 'Confirm your delivery details and place your MangaiMart order.' });
@@ -155,6 +156,14 @@ export function Checkout() {
 
         <div className="agx-cart-grid" style={css('display:grid;gap:22px;align-items:start;margin-top:18px;')}>
           <div style={css('background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:22px;padding:22px;box-shadow:0 14px 32px -28px rgba(107,20,54,.5);display:flex;flex-direction:column;gap:15px;')}>
+            {/* A returning buyer with saved addresses picks one (migration 0134);
+                the raw form below is the first-time / no-saved-address path. The
+                picker writes the chosen address straight into `guest`, so the
+                validation and totals below are unchanged either way. */}
+            {addresses.length > 0 ? (
+              <AddressBook selectable />
+            ) : (
+            <>
             <label style={css('font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
               Full name
               <input value={guest.name} onChange={(e) => setGuest({ name: e.target.value })} placeholder="Your name" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.name)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);`)} />
@@ -206,6 +215,8 @@ export function Checkout() {
                 <input value={guest.pincode} onChange={(e) => setGuest({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} inputMode="numeric" placeholder="6-digit PIN" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.pincode)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);`)} />
               </label>
             </div>
+            </>
+            )}
             <div>
               <div className="agx-eyebrow" style={css('font-size:10px;color:var(--ag-muted);')}>Delivery{cartBoutiques.length > 1 ? ` · ${cartBoutiques.length} boutiques` : ''}</div>
 

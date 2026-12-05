@@ -811,6 +811,36 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['seller_feedback']['Row']>;
         Relationships: [];
       };
+      // buyer_addresses — a buyer's saved delivery address book (migration 0134).
+      // Owner-only via RLS; mirrored to localStorage for guests.
+      buyer_addresses: {
+        Row: {
+          id: string;
+          user_id: string;
+          /** 'Home' | 'Work' | 'Other'. */
+          label: string;
+          recipient_name: string;
+          phone: string;
+          /** The one joined address line (door, street, landmark). */
+          address: string;
+          city: string;
+          pincode: string;
+          is_default: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: Partial<Database['public']['Tables']['buyer_addresses']['Row']> & {
+          id: string;
+          user_id: string;
+          recipient_name: string;
+          phone: string;
+          address: string;
+          city: string;
+          pincode: string;
+        };
+        Update: Partial<Database['public']['Tables']['buyer_addresses']['Row']>;
+        Relationships: [];
+      };
       expenses: {
         Row: {
           id: string;
