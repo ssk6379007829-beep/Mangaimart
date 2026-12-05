@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { css } from '@/lib/css';
 import { useShop } from '@/state/ShopContext';
 import { nameOk, phoneOk, pincodeOk } from '@/lib/buyerDetails';
@@ -52,6 +52,18 @@ export function AddressSheet({
   const [isDefault, setIsDefault] = useState(seed.isDefault);
   const [touched, setTouched] = useState(false);
   const [locating, setLocating] = useState(false);
+  // Once a buyer has blocked location for the site, the browser will not prompt
+  // again on click (by design) — so detect that up front and after a denied tap,
+  // and show how to re-enable it rather than letting the button fail silently.
+  const [locationBlocked, setLocationBlocked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const perms = (navigator as Navigator & { permissions?: Permissions }).permissions;
+    perms?.query({ name: 'geolocation' as PermissionName })
+      .then((s) => { if (live) setLocationBlocked(s.state === 'denied'); })
+      .catch(() => { /* Permissions API unsupported — nothing to surface up front */ });
+    return () => { live = false; };
+  }, []);
 
   const address = joinAddressParts([addrDoor, addrStreet, addrLandmark]);
   const addrHint = pickupAddressIssue(address);
@@ -75,9 +87,11 @@ export function AddressSheet({
           timeout: 'Locating took too long — please try again, or type your address.',
           geocode: "Got your location but couldn't read the address — please type it in.",
         };
+        if (res.reason === 'denied') setLocationBlocked(true);
         showToast(msg[res.reason], 'warning');
         return;
       }
+      setLocationBlocked(false);
       const place = res.place;
       // The buyer explicitly asked to use their current location, so REPLACE the
       // address with it rather than only filling blanks — overwriting a stale
@@ -155,6 +169,17 @@ export function AddressSheet({
           <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:20px;")}>{locating ? 'progress_activity' : 'my_location'}</span>
           {locating ? 'Locating…' : 'Use my current location'}
         </button>
+
+        {/* Blocked permission can't be re-prompted by the site — the browser
+            forbids it — so tell the buyer exactly how to turn it back on. */}
+        {locationBlocked && (
+          <div style={css('display:flex;gap:9px;align-items:flex-start;margin-top:10px;padding:11px 13px;border-radius:12px;border:1px solid var(--ag-warn-text);background:var(--ag-warn-bg);')}>
+            <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:19px;color:var(--ag-warn-text);flex:none;")}>info</span>
+            <span style={css('font-size:11.5px;font-weight:700;color:var(--ag-warn-text);line-height:1.55;')}>
+              Location is blocked for this site. Tap the lock or &ldquo;&#9432;&rdquo; icon at the left of the browser address bar → <strong>Location</strong> → <strong>Allow</strong>, then reload and tap again. Or just fill the address in below.
+            </span>
+          </div>
+        )}
 
         <div style={css('display:flex;flex-direction:column;gap:14px;margin-top:18px;')}>
           {/* Label chips */}

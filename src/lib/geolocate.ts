@@ -112,12 +112,20 @@ async function describeCoordsOSM(lat: number, lon: number): Promise<PlaceAtCoord
     const a = d?.address;
     if (!a || typeof a !== 'object') return null;
     const s = (v: unknown) => String(v ?? '').trim();
-    const area = s(a.neighbourhood) || s(a.suburb) || s(a.quarter) || s(a.village) || s(a.hamlet);
-    const street = [s(a.road), area].filter(Boolean).join(', ');
     const city = s(a.city) || s(a.town) || s(a.village) || s(a.municipality) || s(a.county) || s(a.state_district);
+    // A FULL area line, not a single word: the road plus the real area levels OSM
+    // knows (neighbourhood, suburb, quarter, residential), deduped — with the city
+    // dropped (it has its own field) and administrative bodies ("… City
+    // Corporation", a taluk) filtered out. So "Kogilu" becomes "Yelahanka Lake
+    // Trail, Venkatala" — enough for a courier, the buyer adds the door number.
+    const isAdmin = (p: string) => /\b(corporation|municipal|municipality|taluk|taluka|tehsil|district|zone|ward no)\b/i.test(p);
+    const street = dedupeLabel(
+      [s(a.road), s(a.neighbourhood), s(a.suburb), s(a.quarter), s(a.residential)]
+        .filter((p) => p && p.toLowerCase() !== city.toLowerCase() && !isAdmin(p)),
+    );
     return {
       street,
-      locality: area || s(a.suburb) || s(a.city_district),
+      locality: s(a.neighbourhood) || s(a.suburb) || s(a.quarter) || s(a.residential) || s(a.village),
       city,
       state: s(a.state),
       postcode: s(a.postcode),
