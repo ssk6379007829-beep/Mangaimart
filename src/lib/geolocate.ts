@@ -84,18 +84,55 @@ export async function describeCoords(lat: number, lon: number): Promise<PlaceAtC
 }
 
 /**
+ * Why a "use my current location" attempt did not produce an address. Each maps
+ * to a different, actionable message — "turn on permission" is useless advice when
+ * the real problem was a flaky geocoder, and vice versa.
+ */
+export type LocateFailure =
+  | 'unsupported' // the browser has no geolocation API at all
+  | 'insecure'    // not a secure context (http on a non-localhost origin)
+  | 'denied'      // the buyer (or a browser/OS policy) blocked location
+  | 'unavailable' // the device could not get a fix
+  | 'timeout'     // the fix did not arrive in time
+  | 'geocode';    // got coordinates, but reverse-geocoding them failed
+
+export type LocateResult =
+  | { ok: true; place: PlaceAtCoords }
+  | { ok: false; reason: LocateFailure };
+
+/**
  * "Use my current location" for the buyer address form: ask the browser for GPS,
  * then describe where that is as structured fields the form can pre-fill (area,
- * city, state, pincode). Resolves null when the buyer denies permission, GPS is
- * unavailable, or the reverse-geocode fails — the caller treats that as "couldn't
- * locate you, type it in" rather than an error. Unlike the seller shop-pin, this
- * is right to offer here: the buyer confirms and edits every field before saving,
- * so a Wi-Fi-level fix that lands a street off is corrected, not silently stored.
+ * city, state, pincode). Never throws — it returns a tagged result so the caller
+ * can tell the buyer the ONE thing that will actually help (allow permission vs.
+ * just type it in). Unlike the seller shop-pin this is right to offer here: the
+ * buyer confirms and edits every field before saving, so a coarse Wi-Fi fix that
+ * lands a street off is corrected, not silently stored.
  */
-export async function locateBuyerAddress(): Promise<PlaceAtCoords | null> {
-  const pos = await currentPosition();
-  if (!pos) return null;
-  return describeCoords(pos.coords.latitude, pos.coords.longitude);
+export async function locateBuyerAddress(): Promise<LocateResult> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return { ok: false, reason: 'unsupported' };
+  // Browsers expose geolocation only on a secure context; plain http on a LAN IP
+  // fails without ever prompting. localhost counts as secure, so dev still works.
+  if (typeof window !== 'undefined' && window.isSecureContext === false) return { ok: false, reason: 'insecure' };
+
+  const outcome = await new Promise<GeolocationPosition | GeolocationPositionError>((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve(p),
+      (err) => resolve(err),
+      // High accuracy for a street-level fix on a phone; a generous timeout so a
+      // cold GPS start isn't cut off, and a short cache so a repeat tap is instant.
+      { enableHighAccuracy: true, timeout: GPS_TIMEOUT_MS, maximumAge: 5 * 60_000 },
+    );
+  });
+
+  if (!('coords' in outcome)) {
+    // GeolocationPositionError codes: 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT.
+    const code = outcome.code;
+    return { ok: false, reason: code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable' };
+  }
+
+  const place = await describeCoords(outcome.coords.latitude, outcome.coords.longitude);
+  return place ? { ok: true, place } : { ok: false, reason: 'geocode' };
 }
 
 /** The same thing as a display label, for the visitor-location banner. */

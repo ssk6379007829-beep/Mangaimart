@@ -3,7 +3,7 @@ import { css } from '@/lib/css';
 import { useShop } from '@/state/ShopContext';
 import { nameOk, phoneOk, pincodeOk } from '@/lib/buyerDetails';
 import { joinAddressParts, pickupAddressIssue, splitAddressParts } from '@/lib/shiprocketAddress';
-import { locateBuyerAddress } from '@/lib/geolocate';
+import { locateBuyerAddress, type LocateFailure } from '@/lib/geolocate';
 import { ADDRESS_LABELS, newAddressId, type AddressLabel, type SavedAddress } from '@/lib/addressBook';
 
 /**
@@ -64,11 +64,21 @@ export function AddressSheet({
   const locate = async () => {
     setLocating(true);
     try {
-      const place = await locateBuyerAddress();
-      if (!place) {
-        showToast("Couldn't get your location — please type it in", 'warning');
+      const res = await locateBuyerAddress();
+      if (!res.ok) {
+        // Tell the buyer the ONE thing that will help for this exact failure.
+        const msg: Record<LocateFailure, string> = {
+          unsupported: "This browser can't share your location — please type your address.",
+          insecure: 'Location needs a secure (https) connection — please type your address.',
+          denied: "Location is blocked for this site. Allow it from the icon in your browser's address bar, then tap again — or just type your address.",
+          unavailable: "Couldn't get a location fix — please type your address.",
+          timeout: 'Locating took too long — please try again, or type your address.',
+          geocode: "Got your location but couldn't read the address — please type it in.",
+        };
+        showToast(msg[res.reason], 'warning');
         return;
       }
+      const place = res.place;
       // Pre-fill what the geocoder could tell us; the buyer still confirms and
       // adds the door number, which GPS never knows.
       if (place.postcode && pincodeOk(place.postcode)) setPincode(place.postcode);

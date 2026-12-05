@@ -6,33 +6,21 @@ import { useCatalog } from '@/state/CatalogContext';
 import { usePageMeta } from '@/lib/pageMeta';
 import { checkServiceability } from '@/data/shipments';
 import { nameOk, phoneOk, pincodeOk } from '@/lib/buyerDetails';
-import { joinAddressParts, pickupAddressIssue, splitAddressParts } from '@/lib/shiprocketAddress';
 import { fmt } from '@/data/demo';
 import { deliveryEtaLabel, shopFulfilment } from '@/lib/fulfilment';
 import { AddressBook } from '@/components/buyer/AddressBook';
 
 export function Checkout() {
   const navigate = useNavigate();
-  const { cart, subtotal, discount, shipFee, total, guest, setGuest, showToast, undeliverable, buyerPlace, addresses } = useShop();
+  const { cart, subtotal, discount, shipFee, total, guest, showToast, undeliverable, buyerPlace } = useShop();
   const { productById, boutiques } = useCatalog();
   const [touched, setTouched] = useState(false);
   usePageMeta({ title: 'Checkout', description: 'Confirm your delivery details and place your MangaiMart order.' });
 
-  // The delivery address is entered in three guided parts — door/house number,
-  // street & area, and an optional landmark — which combine into the one
-  // `guest.address` string that is stored and sent to the courier. Splitting the
-  // input (not the storage) is what gets a buyer to include a door number, which
-  // is what makes a parcel findable. A returning buyer's saved address is split
-  // back into its parts so the door number re-seeds the Door box rather than
-  // being dumped into Street (see `splitAddressParts`).
-  const [addrDoor, setAddrDoor] = useState(() => splitAddressParts(guest.address).door);
-  const [addrStreet, setAddrStreet] = useState(() => splitAddressParts(guest.address).street);
-  const [addrLandmark, setAddrLandmark] = useState('');
-  useEffect(() => {
-    setGuest({ address: joinAddressParts([addrDoor, addrStreet, addrLandmark]) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addrDoor, addrStreet, addrLandmark]);
-  const addrHint = pickupAddressIssue(guest.address);
+  // Delivery addresses are the buyer's saved address book (migration 0134).
+  // Checkout always picks from it — pick a saved one, or add a new one right here,
+  // which saves it for next time. Choosing an address mirrors its fields into
+  // `guest`, which is what the validation and totals below read.
 
   // Nothing to check out. Deep-linking (or emptying the bag in another tab) used
   // to leave a full delivery form quoting a ₹0 total with a live "Continue to
@@ -123,7 +111,7 @@ export function Checkout() {
   const continueToPayment = () => {
     if (invalid) {
       setTouched(true);
-      showToast('Please fill in your delivery details', 'error');
+      showToast('Select a delivery address, or add one, to continue', 'warning');
       return;
     }
     // A boutique in the bag does not reach this pincode. Stopping here rather
@@ -142,8 +130,6 @@ export function Checkout() {
     navigate('/payment');
   };
 
-  const errorRing = (bad: boolean) => (touched && bad ? '#E0748C' : 'var(--ag-border)');
-
   if (bagIsEmpty) return <Navigate to="/cart" replace />;
 
   return (
@@ -156,67 +142,17 @@ export function Checkout() {
 
         <div className="agx-cart-grid" style={css('display:grid;gap:22px;align-items:start;margin-top:18px;')}>
           <div style={css('background:var(--ag-surface);border:1px solid var(--ag-surface-3);border-radius:22px;padding:22px;box-shadow:0 14px 32px -28px rgba(107,20,54,.5);display:flex;flex-direction:column;gap:15px;')}>
-            {/* A returning buyer with saved addresses picks one (migration 0134);
-                the raw form below is the first-time / no-saved-address path. The
-                picker writes the chosen address straight into `guest`, so the
-                validation and totals below are unchanged either way. */}
-            {addresses.length > 0 ? (
-              <AddressBook selectable />
-            ) : (
-            <>
-            <label style={css('font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-              Full name
-              <input value={guest.name} onChange={(e) => setGuest({ name: e.target.value })} placeholder="Your name" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.name)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);`)} />
-            </label>
-            <label style={css('font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-              Mobile number
-              <div className="agx-field" style={css(`display:flex;align-items:center;margin-top:7px;border:1.5px solid ${errorRing(errors.phone)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;`)}>
-                <span style={css('font-weight:800;color:var(--ag-muted);font-size:15px;')}>+91</span>
-                <input value={guest.phone} onChange={(e) => setGuest({ phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} inputMode="numeric" placeholder="10-digit number" style={css('border:none;background:none;flex:1;margin-left:10px;font-size:15px;font-weight:600;color:var(--ag-ink);min-width:0;')} />
-              </div>
-              {/* Consent for the WhatsApp order updates (migration 0090). There is
-                  no tick-box: consent here is implied by placing the order, which
-                  only holds up if the buyer was actually told — at the moment they
-                  hand over the number, in plain words, with the way out named. */}
-              <span style={css('display:block;margin-top:7px;font-size:11.5px;font-weight:600;color:var(--ag-muted);line-height:1.5;')}>
-                We&rsquo;ll send order updates to this number on WhatsApp. Reply STOP any time to opt out.
-              </span>
-            </label>
-            <div>
-              <div style={css('display:flex;gap:14px;flex-wrap:wrap;')}>
-                <label style={css('flex:0 0 130px;min-width:110px;font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-                  Door / House no.
-                  <input value={addrDoor} onChange={(e) => setAddrDoor(e.target.value)} placeholder="e.g. No.12" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.address)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);box-sizing:border-box;`)} />
-                </label>
-                <label style={css('flex:1;min-width:150px;font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-                  Street &amp; area
-                  <input value={addrStreet} onChange={(e) => setAddrStreet(e.target.value)} placeholder="Gandhi Street, Gandhipuram" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.address)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);box-sizing:border-box;`)} />
-                </label>
-              </div>
-              <label style={css('display:block;margin-top:12px;font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-                Landmark <span style={css('font-weight:600;color:var(--ag-muted);')}>· optional</span>
-                <input value={addrLandmark} onChange={(e) => setAddrLandmark(e.target.value)} placeholder="near Bus Stand" style={css('display:block;width:100%;margin-top:7px;border:1.5px solid var(--ag-border);background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);box-sizing:border-box;')} />
-              </label>
-              {/* A soft nudge only — never blocks Pay. A door number and enough
-                  detail is what makes the parcel findable at delivery. */}
-              {touched && addrHint && (
-                <div style={css('font-size:11.5px;color:var(--ag-warn-text);font-weight:700;line-height:1.5;margin-top:7px;')}>
-                  Add a door/house number and street so the courier can find you — e.g. “No.12, Gandhi Street, Gandhipuram”.
-                </div>
-              )}
-            </div>
-            <div style={css('display:flex;gap:14px;flex-wrap:wrap;')}>
-              <label style={css('flex:1;min-width:130px;font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-                City
-                <input value={guest.city} onChange={(e) => setGuest({ city: e.target.value })} placeholder="City" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.city)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);`)} />
-              </label>
-              <label style={css('flex:1;min-width:130px;font-size:12.5px;font-weight:800;color:var(--ag-label);')}>
-                Pincode
-                <input value={guest.pincode} onChange={(e) => setGuest({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })} inputMode="numeric" placeholder="6-digit PIN" style={css(`display:block;width:100%;margin-top:7px;border:1.5px solid ${errorRing(errors.pincode)};background:var(--ag-bg);border-radius:14px;padding:0 15px;height:52px;font-size:15px;font-weight:600;color:var(--ag-ink);`)} />
-              </label>
-            </div>
-            </>
-            )}
+            {/* Checkout always uses the saved address book (migration 0134): pick
+                a saved address or add a new one here — the one you add is saved for
+                next time. Choosing an address mirrors its fields into `guest`, so
+                the validation and totals follow the picker. */}
+            <AddressBook selectable />
+            {/* Consent for the WhatsApp order updates (migration 0090). No tick-box:
+                consent is implied by placing the order, stated plainly at the point
+                the number is handed over, with the way out named. */}
+            <span style={css('display:block;font-size:11.5px;font-weight:600;color:var(--ag-muted);line-height:1.5;')}>
+              We&rsquo;ll send order updates to your mobile number on WhatsApp. Reply STOP any time to opt out.
+            </span>
             <div>
               <div className="agx-eyebrow" style={css('font-size:10px;color:var(--ag-muted);')}>Delivery{cartBoutiques.length > 1 ? ` · ${cartBoutiques.length} boutiques` : ''}</div>
 
@@ -289,7 +225,7 @@ export function Checkout() {
             </div>
             {touched && invalid && (
               <div style={css('color:#C0455E;font-size:12px;font-weight:700;margin-top:16px;text-align:center;')}>
-                Enter your name, a 10-digit mobile number, full address and a valid 6-digit pincode to continue.
+                Select a delivery address above, or add a new one, to continue.
               </div>
             )}
             <button onClick={continueToPayment} style={css(`width:100%;height:54px;margin-top:${touched && invalid ? '10px' : '18px'};border:none;border-radius:15px;background:linear-gradient(135deg,#D6336C,#B02454);color:#fff;font-weight:800;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 16px 34px -16px rgba(214,51,108,.85);`)}>

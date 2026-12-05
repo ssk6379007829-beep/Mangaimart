@@ -88,6 +88,20 @@ export function ProductDetail() {
   // bag already holds for this piece (see `selectedSize` below).
   const [pickedSize, setPickedSize] = useState<string | null>(null);
   const [showSizeChart, setShowSizeChart] = useState(false);
+  // Tapping "Add to Bag" with no size chosen scrolls the size chips into view and
+  // briefly flashes them, so the buyer doesn't have to hunt back up the page for
+  // the control the toast is asking them to use — the Add button is often in the
+  // sticky bottom bar, far from the chips.
+  const sizeRef = useRef<HTMLDivElement>(null);
+  const [sizeNudge, setSizeNudge] = useState(false);
+  const sizeNudgeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(sizeNudgeTimer.current), []);
+  const nudgeToSize = () => {
+    sizeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setSizeNudge(true);
+    clearTimeout(sizeNudgeTimer.current);
+    sizeNudgeTimer.current = setTimeout(() => setSizeNudge(false), 1500);
+  };
   const [zoomOpen, setZoomOpen] = useState(false);
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({ description: true });
   const togglePanel = (k: string) => setOpenPanels((p) => ({ ...p, [k]: !p[k] }));
@@ -477,7 +491,11 @@ export function ProductDetail() {
       return;
     }
     if (!selectedSize) {
-      showToast('Please select a size', 'error');
+      // It's the buyer's turn, not a failure — nudge them to the size chips and
+      // bring the control on screen rather than leaving a red error hanging over
+      // a selector they can't see.
+      showToast('Choose a size to add it to your bag', 'warning');
+      nudgeToSize();
       return;
     }
     addToCart(ap.id, selectedSize);
@@ -850,7 +868,14 @@ export function ProductDetail() {
           )}
 
           <div style={css('display:flex;align-items:flex-start;gap:36px;margin-top:24px;flex-wrap:wrap;')}>
-            <div>
+            {/* Ref + flash target: a tap on "Add to Bag" with no size scrolls here
+                and briefly rings this block (see `nudgeToSize`). `outline` is used
+                over `box-shadow`/padding so the flash never shifts the layout, and
+                `scroll-margin-top` keeps it clear of the sticky header. */}
+            <div
+              ref={sizeRef}
+              style={css(`scroll-margin-top:100px;border-radius:14px;outline:2px solid ${sizeNudge ? 'var(--ag-crimson)' : 'transparent'};outline-offset:8px;transition:outline-color .25s ease;`)}
+            >
               <div style={css('display:flex;align-items:center;justify-content:space-between;gap:14px;')}>
                 <span id="agx-size-label" className="agx-eyebrow" style={css('font-size:10px;color:var(--ag-muted);')}>Size{selectedSize ? ` · ${selectedSize}` : ' · Select a size'}</span>
                 {/* 21px tall with no padding was under WCAG 2.5.8's 24px floor,

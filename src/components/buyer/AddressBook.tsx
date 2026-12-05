@@ -32,6 +32,15 @@ export function AddressBook({ selectable = false }: { selectable?: boolean }) {
 
   return (
     <div style={css('display:flex;flex-direction:column;gap:11px;')}>
+      {addresses.length === 0 && (
+        <div style={css('display:flex;align-items:center;gap:12px;border:1px solid var(--ag-surface-3);background:var(--ag-surface-2);border-radius:16px;padding:16px;')}>
+          <span aria-hidden="true" style={css("font-family:'Material Symbols Outlined';font-size:24px;color:var(--ag-crimson);flex:none;")}>location_off</span>
+          <div style={css('font-size:13px;font-weight:700;color:var(--ag-ink-2);line-height:1.5;')}>
+            No saved addresses yet.<br />
+            <span style={css('font-weight:600;color:var(--ag-muted);')}>Add one below — we&rsquo;ll remember it for next time.</span>
+          </div>
+        </div>
+      )}
       {addresses.map((a) => {
         const picked = selectable && a.id === selectedAddressId;
         const confirming = confirmingId === a.id;
