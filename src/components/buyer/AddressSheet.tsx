@@ -79,16 +79,25 @@ export function AddressSheet({
         return;
       }
       const place = res.place;
-      // Pre-fill what the geocoder could tell us; the buyer still confirms and
-      // adds the door number, which GPS never knows.
-      if (place.postcode && pincodeOk(place.postcode)) setPincode(place.postcode);
-      if (place.city) setCity(place.city);
-      // The area/locality seeds Street & area only when it's still empty, so it
-      // never clobbers something the buyer already typed.
-      if (place.locality && !addrStreet.trim()) {
-        setAddrStreet([place.locality, place.city].filter(Boolean).join(', '));
+      // The buyer explicitly asked to use their current location, so REPLACE the
+      // address with it rather than only filling blanks — overwriting a stale
+      // address is the whole point. The door/house number is never in GPS, so it
+      // is cleared for the buyer to add (which the toast then asks for).
+      let filled = 0;
+      const line = place.street || [place.locality, place.city].filter(Boolean).join(', ');
+      if (line) { setAddrStreet(line); setAddrDoor(''); filled++; }
+      if (place.city) { setCity(place.city); filled++; }
+      const gotPin = !!place.postcode && pincodeOk(place.postcode);
+      if (gotPin) { setPincode(place.postcode); filled++; }
+
+      if (filled === 0) {
+        showToast("Got your location but couldn't read a usable address — please type it in", 'warning');
+        return;
       }
-      showToast('Location filled in — add your door number', 'info');
+      showToast(
+        gotPin ? 'Location filled in — add your door number' : 'Area filled in — add your door number and pincode',
+        'info',
+      );
     } finally {
       setLocating(false);
     }

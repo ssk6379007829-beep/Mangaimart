@@ -42,6 +42,9 @@ function dedupeLabel(parts: (string | undefined | null)[]): string {
 
 /** Where a set of coordinates actually is, as the geocoder describes it. */
 export type PlaceAtCoords = {
+  /** The road / street line, when the geocoder resolves one, e.g.
+   *  "Gandhi Street, Gandhipuram". Empty when it only knows the area. */
+  street: string;
   /** Neighbourhood / area, e.g. "Gandhipuram". */
   locality: string;
   /** Town or city, e.g. "Coimbatore". */
@@ -58,6 +61,11 @@ export type PlaceAtCoords = {
  * Reverse-geocode coordinates via BigDataCloud's free client endpoint (no key,
  * HTTPS, generous client-side use). Null on any failure — callers must treat
  * "we could not check" as different from "the check failed".
+ *
+ * NOTE: BigDataCloud's free client endpoint has no road name and routinely
+ * returns an EMPTY postcode for Indian locations — so the buyer address form uses
+ * `describeCoordsForAddress` below, which tries OpenStreetMap first (road + PIN)
+ * and only falls back to this. This one still powers the coarse location banner.
  */
 export async function describeCoords(lat: number, lon: number): Promise<PlaceAtCoords | null> {
   const controller = new AbortController();
@@ -70,6 +78,7 @@ export async function describeCoords(lat: number, lon: number): Promise<PlaceAtC
     if (!res.ok) return null;
     const d = await res.json();
     return {
+      street: '',
       locality: String(d?.locality ?? '').trim(),
       city: String(d?.city ?? '').trim(),
       state: String(d?.principalSubdivision ?? '').trim(),
@@ -81,6 +90,66 @@ export async function describeCoords(lat: number, lon: number): Promise<PlaceAtC
   } finally {
     clearTimeout(t);
   }
+}
+
+/**
+ * Reverse-geocode via OpenStreetMap's Nominatim, which — unlike BigDataCloud's
+ * free client endpoint — resolves an Indian road name AND a pincode, the two
+ * fields the buyer address form most needs. No key; CORS-open; the browser sends
+ * a Referer that satisfies Nominatim's light-use policy. Null on any failure, so
+ * the caller can fall back. Only coordinates are sent — never any buyer identity.
+ */
+async function describeCoordsOSM(lat: number, lon: number): Promise<PlaceAtCoords | null> {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), GEOCODE_TIMEOUT_MS);
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18` +
+      `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&accept-language=en`;
+    const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const d = await res.json();
+    const a = d?.address;
+    if (!a || typeof a !== 'object') return null;
+    const s = (v: unknown) => String(v ?? '').trim();
+    const area = s(a.neighbourhood) || s(a.suburb) || s(a.quarter) || s(a.village) || s(a.hamlet);
+    const street = [s(a.road), area].filter(Boolean).join(', ');
+    const city = s(a.city) || s(a.town) || s(a.village) || s(a.municipality) || s(a.county) || s(a.state_district);
+    return {
+      street,
+      locality: area || s(a.suburb) || s(a.city_district),
+      city,
+      state: s(a.state),
+      postcode: s(a.postcode),
+      countryCode: s(a.country_code).toUpperCase(),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * The reverse-geocode the buyer ADDRESS form uses: OpenStreetMap first (road +
+ * PIN), BigDataCloud as a fallback, and the two merged so a field one source
+ * leaves blank is filled from the other. Null only when both fail.
+ */
+export async function describeCoordsForAddress(lat: number, lon: number): Promise<PlaceAtCoords | null> {
+  const osm = await describeCoordsOSM(lat, lon);
+  // If OSM gave us the hard-to-get fields (a PIN and a street), that's enough.
+  if (osm && osm.postcode && osm.street) return osm;
+  const bdc = await describeCoords(lat, lon);
+  if (!osm && !bdc) return null;
+  // Merge: prefer OSM's value for each field, fall back to BigDataCloud's.
+  return {
+    street: osm?.street || bdc?.street || '',
+    locality: osm?.locality || bdc?.locality || '',
+    city: osm?.city || bdc?.city || '',
+    state: osm?.state || bdc?.state || '',
+    postcode: osm?.postcode || bdc?.postcode || '',
+    countryCode: osm?.countryCode || bdc?.countryCode || '',
+  };
 }
 
 /**
@@ -131,7 +200,7 @@ export async function locateBuyerAddress(): Promise<LocateResult> {
     return { ok: false, reason: code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable' };
   }
 
-  const place = await describeCoords(outcome.coords.latitude, outcome.coords.longitude);
+  const place = await describeCoordsForAddress(outcome.coords.latitude, outcome.coords.longitude);
   return place ? { ok: true, place } : { ok: false, reason: 'geocode' };
 }
 
